@@ -1578,6 +1578,7 @@ file	dev/pci/drm/xe/xe_guc_id_mgr.c			xedrm
 file	dev/pci/drm/xe/xe_guc_klv_helpers.c		xedrm
 file	dev/pci/drm/xe/xe_guc_log.c			xedrm
 file	dev/pci/drm/xe/xe_guc_pc.c			xedrm
+file	dev/pci/drm/xe/xe_guc_rc.c			xedrm
 file	dev/pci/drm/xe/xe_guc_relay.c			xedrm
 file	dev/pci/drm/xe/xe_guc_submit.c			xedrm
 file	dev/pci/drm/xe/xe_guc_tlb_inval.c		xedrm
