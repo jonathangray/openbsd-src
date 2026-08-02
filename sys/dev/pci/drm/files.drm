@@ -1603,6 +1603,7 @@ file	dev/pci/drm/xe/xe_module.c			xedrm
 file	dev/pci/drm/xe/xe_nvm.c				xedrm
 file	dev/pci/drm/xe/xe_oa.c				xedrm
 file	dev/pci/drm/xe/xe_observation.c			xedrm
+file	dev/pci/drm/xe/xe_pagefault.c			xedrm
 file	dev/pci/drm/xe/xe_pat.c				xedrm
 file	dev/pci/drm/xe/xe_pci.c				xedrm
 file	dev/pci/drm/xe/xe_pci_sriov.c			xedrm
