@@ -33,7 +33,11 @@ struct xe_reg {
 	union {
 		struct {
 			/** @addr: address */
+#ifdef notyet
 			u32 addr:const_ilog2(XE_REG_ADDR_MAX);
+#else
+			u32 addr:22;	/* log2(4M) */
+#endif
 			/**
 			 * @masked: register is "masked", with upper 16bits used
 			 * to identify the bits that are updated on the lower
