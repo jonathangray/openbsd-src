@@ -406,6 +406,11 @@ drm0		at inteldrm? primary 1
 drm*		at inteldrm?
 wsdisplay0	at inteldrm? primary 1
 wsdisplay*	at inteldrm? mux -1
+xedrm*		at pci? 	# Intel Xe2 graphics
+drm0		at xedrm? primary 1
+drm*		at xedrm?
+wsdisplay0	at xedrm? primary 1
+wsdisplay*	at xedrm? mux -1
 radeondrm*	at pci? 	# ATI Radeon DRM driver
 drm0		at radeondrm? primary 1
 drm*		at radeondrm?
