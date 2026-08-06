@@ -413,7 +413,7 @@ struct xe_device {
 		/** @usm.next_asid: next ASID, used to cyclical alloc asids */
 		u32 next_asid;
 		/** @usm.lock: protects UM state */
-		struct rw_semaphore lock;
+		struct rwlock lock;
 	} usm;
 
 	/** @pinned: pinned BO state */

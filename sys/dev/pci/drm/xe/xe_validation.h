@@ -77,7 +77,7 @@ void xe_validation_assert_exec(const struct xe_device *xe, const struct drm_exec
  * but when graphics memory allocation fails, it is retried with the write mode held.
  */
 struct xe_validation_device {
-	struct rw_semaphore lock;
+	struct rwlock lock;
 };
 
 /**
@@ -156,7 +156,7 @@ bool xe_validation_should_retry(struct xe_validation_ctx *ctx, int *ret);
 static inline void
 xe_validation_device_init(struct xe_validation_device *val)
 {
-	init_rwsem(&val->lock);
+	rw_init(&val->lock, "xevd");
 }
 
 /*
