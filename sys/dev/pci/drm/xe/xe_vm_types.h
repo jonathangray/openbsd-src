@@ -230,7 +230,7 @@ struct xe_vm {
 	 * @lock: outer most lock, protects objects of anything attached to this
 	 * VM
 	 */
-	struct rw_semaphore lock;
+	struct rwlock lock;
 	/**
 	 * @snap_mutex: Mutex used to guard insertions and removals from gpuva,
 	 * so we can take a snapshot safely from devcoredump.
@@ -323,7 +323,11 @@ struct xe_vm {
 		 * TTM eviction_valuable() callback not being passed a struct
 		 * ttm_operation_context(). Future work might want to address this.
 		 */
+#ifdef __linux__
 		struct task_struct *validating;
+#else
+		struct proc *validating;
+#endif
 		/**
 		 *  @validation.exec The drm_exec context used when locking the vm resv.
 		 *  Protected by the vm's resv.

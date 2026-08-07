@@ -321,7 +321,11 @@ static inline void xe_vm_set_validating(struct xe_vm *vm, bool allow_res_evict)
 	if (vm && !allow_res_evict) {
 		xe_vm_assert_held(vm);
 		/* Pairs with READ_ONCE in xe_vm_is_validating() */
+#ifdef __linux__
 		WRITE_ONCE(vm->validation.validating, current);
+#else
+		WRITE_ONCE(vm->validation.validating, curproc);
+#endif
 	}
 }
 
@@ -357,7 +361,11 @@ static inline void xe_vm_clear_validating(struct xe_vm *vm, bool allow_res_evict
 static inline bool xe_vm_is_validating(struct xe_vm *vm)
 {
 	/* Pairs with WRITE_ONCE in xe_vm_is_validating() */
+#ifdef __linux__
 	if (READ_ONCE(vm->validation.validating) == current) {
+#else
+	if (READ_ONCE(vm->validation.validating) == curproc) {
+#endif
 		xe_vm_assert_held(vm);
 		return true;
 	}

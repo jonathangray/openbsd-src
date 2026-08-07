@@ -406,6 +406,7 @@ struct sg_table *xe_bo_sg(struct xe_bo *bo);
  * Returns the maximum segment size for the 'struct scatterlist'
  * elements.
  */
+#ifdef __linux__
 static inline unsigned int xe_sg_segment_size(struct device *dev)
 {
 	struct scatterlist __maybe_unused sg;
@@ -422,6 +423,12 @@ static inline unsigned int xe_sg_segment_size(struct device *dev)
 	 */
 	return round_down(max / 2, PAGE_SIZE);
 }
+#else
+static inline unsigned int xe_sg_segment_size(struct device *dev)
+{
+	return PAGE_SIZE;
+}
+#endif
 
 /**
  * struct xe_bo_shrink_flags - flags governing the shrink behaviour.
