@@ -398,14 +398,14 @@ wsmouse*	at pms? mux 0
 #mmuagp*	at pchb?	# amd64 mmu agp.
 #agp*		at mmuagp?
 
-inteldrm*	at pci? 	# Intel i915, i945 DRM driver
-option		I915
-intagp*		at inteldrm?
-agp*		at intagp?
-drm0		at inteldrm? primary 1
-drm*		at inteldrm?
-wsdisplay0	at inteldrm? primary 1
-wsdisplay*	at inteldrm? mux -1
+#inteldrm*	at pci? 	# Intel i915, i945 DRM driver
+#option		I915
+#intagp*		at inteldrm?
+#agp*		at intagp?
+#drm0		at inteldrm? primary 1
+#drm*		at inteldrm?
+#wsdisplay0	at inteldrm? primary 1
+#wsdisplay*	at inteldrm? mux -1
 xedrm*		at pci? 	# Intel Xe2 graphics
 drm0		at xedrm? primary 1
 drm*		at xedrm?
