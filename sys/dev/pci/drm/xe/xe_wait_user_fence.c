@@ -101,6 +101,9 @@ static long to_jiffies_timeout(struct xe_device *xe,
 int xe_wait_user_fence_ioctl(struct drm_device *dev, void *data,
 			     struct drm_file *file)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct xe_device *xe = to_xe_device(dev);
 	struct xe_file *xef = to_xe_file(file);
 	DEFINE_WAIT_FUNC(w_wait, woken_wake_function);
@@ -180,4 +183,5 @@ int xe_wait_user_fence_ioctl(struct drm_device *dev, void *data,
 		xe_exec_queue_put(q);
 
 	return err;
+#endif
 }
