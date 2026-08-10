@@ -38,7 +38,7 @@ struct xe_ggtt {
 	/** @scratch: Internal object allocation used as a scratch page */
 	struct xe_bo *scratch;
 	/** @lock: Mutex lock to protect GGTT data */
-	struct mutex lock;
+	struct rwlock lock;
 	/**
 	 *  @gsm: The iomem pointer to the actual location of the translation
 	 * table located in the GSM for easy PTE manipulation
