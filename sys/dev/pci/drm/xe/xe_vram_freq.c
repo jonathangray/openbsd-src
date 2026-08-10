@@ -27,7 +27,11 @@
 
 static struct xe_tile *dev_to_tile(struct device *dev)
 {
+	STUB();
+	return ERR_PTR(-ENOSYS);
+#ifdef notyet
 	return kobj_to_tile(dev->kobj.parent);
+#endif
 }
 
 static ssize_t max_freq_show(struct device *dev, struct device_attribute *attr,
@@ -110,6 +114,9 @@ int xe_vram_freq_sysfs_init(struct xe_tile *tile)
 	if (xe->info.platform != XE_PVC)
 		return 0;
 
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	kobj = kobject_create_and_add("memory", tile->sysfs);
 	if (!kobj)
 		return -ENOMEM;
@@ -121,4 +128,5 @@ int xe_vram_freq_sysfs_init(struct xe_tile *tile)
 	}
 
 	return devm_add_action_or_reset(xe->drm.dev, vram_freq_sysfs_fini, kobj);
+#endif
 }
