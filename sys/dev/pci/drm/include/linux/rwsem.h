@@ -9,6 +9,7 @@
 #define up_read(rwl)			rw_exit_read(rwl)
 #define down_write(rwl)			rw_enter_write(rwl)
 #define down_write_nest_lock(rwl, x)	rw_enter_write(rwl)
+#define down_write_killable(rwl)	rw_enter(rwl, RW_WRITE | RW_INTR)
 #define up_write(rwl)			rw_exit_write(rwl)
 #define downgrade_write(rwl)		rw_enter(rwl, RW_DOWNGRADE)
 

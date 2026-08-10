@@ -50,6 +50,7 @@ static int get_vmas(struct xe_vm *vm, struct xe_vmas_in_madvise_range *madvise_r
 
 		if (madvise_range->num_vmas == max_vmas) {
 			max_vmas <<= 1;
+#ifdef __linux__
 			__vmas = krealloc(madvise_range->vmas,
 					  max_vmas * sizeof(*madvise_range->vmas),
 					  GFP_KERNEL);
@@ -57,6 +58,17 @@ static int get_vmas(struct xe_vm *vm, struct xe_vmas_in_madvise_range *madvise_r
 				kfree(madvise_range->vmas);
 				return -ENOMEM;
 			}
+#else
+			__vmas = kmalloc(max_vmas * sizeof(*madvise_range->vmas),
+					  GFP_KERNEL);
+			if (!__vmas) {
+				kfree(madvise_range->vmas);
+				return -ENOMEM;
+			}
+			memcpy(__vmas, madvise_range->vmas,
+			    (max_vmas >> 1) * sizeof(*madvise_range->vmas));
+			kfree(madvise_range->vmas);
+#endif
 			madvise_range->vmas = __vmas;
 		}
 
