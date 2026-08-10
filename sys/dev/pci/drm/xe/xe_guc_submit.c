@@ -678,7 +678,7 @@ static inline void relaxed_ms_sleep(unsigned int delay_ms)
 		return;
 
 	if (delay_ms > 20) {
-		msleep(delay_ms);
+		drm_msleep(delay_ms);
 		return;
 	}
 
@@ -706,7 +706,7 @@ try_again:
 				return -ENODEV;
 			}
 
-			msleep(sleep_period_ms);
+			drm_msleep(sleep_period_ms);
 			sleep_period_ms <<= 1;
 			goto try_again;
 		}

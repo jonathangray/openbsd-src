@@ -974,7 +974,7 @@ try_again:
 						 h2g->info.size,
 						 h2g->info.space,
 						 len + GUC_CTB_HDR_LEN);
-		msleep(sleep_period_ms);
+		drm_msleep(sleep_period_ms);
 		sleep_period_ms <<= 1;
 
 		goto try_again;
@@ -1168,7 +1168,7 @@ retry_same_fence:
 				  action[0], GUC_SEND_RETRY_LIMIT);
 			return -ELOOP;
 		}
-		msleep(GUC_SEND_RETRY_MSLEEP * retries);
+		drm_msleep(GUC_SEND_RETRY_MSLEEP * retries);
 		goto retry;
 	}
 	if (g2h_fence.fail) {

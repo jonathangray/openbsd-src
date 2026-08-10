@@ -635,14 +635,14 @@ static int relay_testloop_action_handler(struct xe_guc_relay *relay, u32 origin,
 	case VFXPF_TESTLOOP_OPCODE_BUSY:
 		if (type == GUC_HXG_TYPE_EVENT)
 			return -EPROTO;
-		msleep(RELAY_TIMEOUT_MSEC / 8);
+		drm_msleep(RELAY_TIMEOUT_MSEC / 8);
 		if (busy)
 			return -EINPROGRESS;
 		return guc_hxg_msg_encode_success(response, 0);
 	case VFXPF_TESTLOOP_OPCODE_RETRY:
 		if (type == GUC_HXG_TYPE_EVENT)
 			return -EPROTO;
-		msleep(RELAY_TIMEOUT_MSEC / 8);
+		drm_msleep(RELAY_TIMEOUT_MSEC / 8);
 		if (busy)
 			return guc_hxg_msg_encode_retry(response, 0);
 		return guc_hxg_msg_encode_success(response, 0);

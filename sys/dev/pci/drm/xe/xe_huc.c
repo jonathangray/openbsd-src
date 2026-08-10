@@ -182,7 +182,7 @@ static int huc_auth_via_gsccs(struct xe_huc *huc)
 		if (xe_gsc_check_and_update_pending(xe, &pkt->vmap, 0, &pkt->vmap,
 						    PXP43_HUC_AUTH_INOUT_SIZE)) {
 			err = -EBUSY;
-			msleep(50);
+			drm_msleep(50);
 		}
 	} while (--retry && err == -EBUSY);
 

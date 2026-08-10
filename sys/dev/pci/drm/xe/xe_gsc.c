@@ -599,7 +599,7 @@ void xe_gsc_wa_14015076503(struct xe_gt *gt, bool prep)
 		/* make sure the reset bit is clear when writing the CSR reg */
 		xe_mmio_rmw32(&gt->mmio, HECI_H_CSR(MTL_GSC_HECI2_BASE),
 			      HECI_H_CSR_RST, HECI_H_CSR_IG);
-		msleep(200);
+		drm_msleep(200);
 	}
 }
 

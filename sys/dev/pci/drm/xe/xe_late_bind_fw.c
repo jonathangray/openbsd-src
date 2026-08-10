@@ -225,7 +225,7 @@ static void xe_late_bind_work(struct work_struct *work)
 	for (slept = 0; slept < LB_INIT_TIMEOUT_MS; slept += 100) {
 		if (late_bind->component.ops)
 			break;
-		msleep(100);
+		drm_msleep(100);
 	}
 
 	if (!late_bind->component.ops) {
@@ -246,7 +246,7 @@ static void xe_late_bind_work(struct work_struct *work)
 							     lbfw->payload_size);
 		if (!ret)
 			break;
-		msleep(LB_FW_LOAD_RETRY_PAUSE_MS);
+		drm_msleep(LB_FW_LOAD_RETRY_PAUSE_MS);
 	} while (--retry && ret == -EBUSY);
 
 	if (!ret) {

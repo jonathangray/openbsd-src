@@ -336,7 +336,7 @@ int xe_gsc_proxy_request_handler(struct xe_gsc *gsc)
 		if (gsc->proxy.component)
 			break;
 
-		msleep(100);
+		drm_msleep(100);
 	}
 
 	mutex_lock(&gsc->proxy.mutex);

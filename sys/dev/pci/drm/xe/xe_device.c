@@ -674,7 +674,7 @@ static int wait_for_lmem_ready(struct xe_device *xe)
 			return -EPROBE_DEFER;
 		}
 
-		msleep(20);
+		drm_msleep(20);
 
 	} while (!verify_lmem_ready(xe));
 
