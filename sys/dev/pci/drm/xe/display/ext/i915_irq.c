@@ -81,5 +81,9 @@ bool intel_irqs_enabled(struct xe_device *xe)
 
 void intel_synchronize_irq(struct xe_device *xe)
 {
+#ifdef __linux__
 	synchronize_irq(to_pci_dev(xe->drm.dev)->irq);
+#else
+	intr_barrier(xe->irqh);
+#endif
 }

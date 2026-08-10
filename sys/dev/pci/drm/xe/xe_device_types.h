@@ -230,6 +230,10 @@ struct xe_tile {
  * struct xe_device - Top level struct of XE device
  */
 struct xe_device {
+#ifdef __OpenBSD__
+	struct device sc_dev;
+	void *irqh;
+#endif
 	/** @drm: drm device */
 	struct drm_device drm;
 
