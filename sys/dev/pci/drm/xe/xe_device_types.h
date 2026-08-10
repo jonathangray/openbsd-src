@@ -213,7 +213,7 @@ struct xe_tile {
 	/** @pcode: tile's PCODE */
 	struct {
 		/** @pcode.lock: protecting tile's PCODE mailbox data */
-		struct mutex lock;
+		struct rwlock lock;
 	} pcode;
 
 	/** @migrate: Migration helper for vram blits and clearing */
@@ -474,7 +474,7 @@ struct xe_device {
 			 * as lock is applied to entire list operation which
 			 * may sleep
 			 */
-			struct mutex lock;
+			struct rwlock lock;
 
 			/**
 			 * @mem_access.vram_userfault.list: Keep list of userfaulted
@@ -521,7 +521,7 @@ struct xe_device {
 		 */
 		u32 vram_threshold;
 		/** @d3cold.lock: protect vram_threshold */
-		struct mutex lock;
+		struct rwlock lock;
 	} d3cold;
 
 	/** @pm_notifier: Our PM notifier to perform actions in response to various PM events. */
@@ -531,12 +531,12 @@ struct xe_device {
 	/** @rebind_resume_list: List of wq items to kick on resume. */
 	struct list_head rebind_resume_list;
 	/** @rebind_resume_lock: Lock to protect the rebind_resume_list */
-	struct mutex rebind_resume_lock;
+	struct rwlock rebind_resume_lock;
 
 	/** @pmt: Support the PMT driver callback interface */
 	struct {
 		/** @pmt.lock: protect access for telemetry data */
-		struct mutex lock;
+		struct rwlock lock;
 	} pmt;
 
 	/**
@@ -684,7 +684,7 @@ struct xe_file {
 		 * file xarray. Not an intended to be an outer lock which does
 		 * thing while being held.
 		 */
-		struct mutex lock;
+		struct rwlock lock;
 	} vm;
 
 	/** @exec_queue: Submission exec queue state for file */
@@ -696,7 +696,7 @@ struct xe_file {
 		 * removal from file xarray. Not intended to be an outer lock
 		 * which does things while being held.
 		 */
-		struct mutex lock;
+		struct rwlock lock;
 		/**
 		 * @exec_queue.pending_removal: items pending to be removed to
 		 * synchronize GPU state update with ongoing query.
