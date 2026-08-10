@@ -16,6 +16,6 @@ char *drmm_kstrdup(struct drm_device *, const char *, int);
 void drmm_kfree(struct drm_device *, void *);
 int drmm_add_action(struct drm_device *, drmm_func_t, void *);
 int drmm_add_action_or_reset(struct drm_device *, drmm_func_t, void *);
-void drmm_mutex_init(struct drm_device *, struct rwlock *);
+int drmm_mutex_init(struct drm_device *, struct rwlock *);
 
 #endif
