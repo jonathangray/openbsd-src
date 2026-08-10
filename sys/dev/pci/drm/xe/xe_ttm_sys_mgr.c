@@ -104,12 +104,16 @@ static void ttm_sys_mgr_fini(struct drm_device *drm, void *arg)
 int xe_ttm_sys_mgr_init(struct xe_device *xe)
 {
 	struct ttm_resource_manager *man = &xe->mem.sys_mgr;
+#ifdef __linux__
 	struct sysinfo si;
 	u64 gtt_size;
 
 	si_meminfo(&si);
 	/* Potentially restrict amount of TT memory here. */
 	gtt_size = (u64)si.totalram * si.mem_unit;
+#else
+	u64 gtt_size = ptoa(physmem);
+#endif
 
 	man->use_tt = true;
 	man->func = &xe_ttm_sys_mgr_func;
