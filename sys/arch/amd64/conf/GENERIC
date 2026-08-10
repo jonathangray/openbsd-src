@@ -411,6 +411,7 @@ drm0		at xedrm? primary 1
 drm*		at xedrm?
 wsdisplay0	at xedrm? primary 1
 wsdisplay*	at xedrm? mux -1
+option		drm_i915_private=xe_device
 radeondrm*	at pci? 	# ATI Radeon DRM driver
 drm0		at radeondrm? primary 1
 drm*		at radeondrm?
