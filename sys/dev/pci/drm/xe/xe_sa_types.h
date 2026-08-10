@@ -14,7 +14,7 @@ struct xe_sa_manager {
 	struct xe_bo *bo;
 	struct xe_bo *shadow;
 	/** @swap_guard: Timeline guard updating @bo and @shadow */
-	struct mutex swap_guard;
+	struct rwlock swap_guard;
 	void *cpu_ptr;
 	bool is_iomem;
 };

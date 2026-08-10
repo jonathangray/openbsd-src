@@ -79,7 +79,7 @@ void xe_sa_bo_sync_shadow(struct drm_suballoc *sa_bo);
  *
  * Return: Sub alloctor swap guard mutex.
  */
-static inline struct mutex *xe_sa_bo_swap_guard(struct xe_sa_manager *sa_manager)
+static inline struct rwlock *xe_sa_bo_swap_guard(struct xe_sa_manager *sa_manager)
 {
 	return &sa_manager->swap_guard;
 }
