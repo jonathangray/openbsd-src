@@ -469,7 +469,7 @@ static int gsccs_send_message(struct xe_pxp_gsc_client_resources *gsc_res,
 		if (xe_gsc_check_and_update_pending(xe, &gsc_res->msg_in, 0,
 						    &gsc_res->msg_out, 0)) {
 			ret = -EAGAIN;
-			msleep(GSC_PENDING_RETRY_PAUSE_MS);
+			drm_msleep(GSC_PENDING_RETRY_PAUSE_MS);
 		}
 	} while (--retry && ret == -EAGAIN);
 
