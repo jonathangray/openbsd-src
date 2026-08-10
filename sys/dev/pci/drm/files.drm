@@ -1632,7 +1632,7 @@ file	dev/pci/drm/xe/xe_sriov_vf.c			xedrm
 file	dev/pci/drm/xe/xe_sriov_vf_ccs.c		xedrm
 file	dev/pci/drm/xe/xe_step.c			xedrm
 file	dev/pci/drm/xe/xe_survivability_mode.c		xedrm
-file	dev/pci/drm/xe/xe_svm.c				xedrm
+#file	dev/pci/drm/xe/xe_svm.c				xedrm
 file	dev/pci/drm/xe/xe_sync.c			xedrm
 file	dev/pci/drm/xe/xe_tile.c			xedrm
 #file	dev/pci/drm/xe/xe_tile_debugfs.c		xedrm
