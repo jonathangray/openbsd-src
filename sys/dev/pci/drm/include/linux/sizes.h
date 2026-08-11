@@ -24,6 +24,7 @@
 #define SZ_8M	(8 << 20)
 #define SZ_16M	(16 << 20)
 #define SZ_64M	(64 << 20)
+#define SZ_128M	(128 << 20)
 #define SZ_256M	(256 << 20)
 #define SZ_1G	(1 << 30)
 #define SZ_2G	(2 << 30)
