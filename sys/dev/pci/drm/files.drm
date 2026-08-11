@@ -1647,7 +1647,7 @@ file	dev/pci/drm/xe/xe_tuning.c			xedrm
 file	dev/pci/drm/xe/xe_uc.c				xedrm
 #file	dev/pci/drm/xe/xe_uc_debugfs.c			xedrm
 file	dev/pci/drm/xe/xe_uc_fw.c			xedrm
-file	dev/pci/drm/xe/xe_userptr.c			xedrm
+#file	dev/pci/drm/xe/xe_userptr.c			xedrm
 file	dev/pci/drm/xe/xe_validation.c			xedrm
 file	dev/pci/drm/xe/xe_vm.c				xedrm
 file	dev/pci/drm/xe/xe_vm_madvise.c			xedrm
