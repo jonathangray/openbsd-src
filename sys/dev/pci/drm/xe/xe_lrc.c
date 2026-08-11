@@ -84,7 +84,7 @@ gt_engine_needs_indirect_ctx(struct xe_gt *gt, enum xe_engine_class class)
 	     class == XE_ENGINE_CLASS_COMPUTE))
 		return true;
 
-	if (xe_configfs_get_ctx_restore_mid_bb(to_pci_dev(xe->drm.dev),
+	if (xe_configfs_get_ctx_restore_mid_bb(xe->drm.pdev,
 					       class, NULL))
 		return true;
 
@@ -1122,7 +1122,7 @@ static ssize_t setup_configfs_post_ctx_restore_bb(struct xe_lrc *lrc,
 	u32 *cmd = batch;
 	u32 count;
 
-	count = xe_configfs_get_ctx_restore_post_bb(to_pci_dev(xe->drm.dev),
+	count = xe_configfs_get_ctx_restore_post_bb(xe->drm.pdev,
 						    hwe->class, &user_batch);
 	if (!count)
 		return 0;
@@ -1151,7 +1151,7 @@ static ssize_t setup_configfs_mid_ctx_restore_bb(struct xe_lrc *lrc,
 	u32 *cmd = batch;
 	u32 count;
 
-	count = xe_configfs_get_ctx_restore_mid_bb(to_pci_dev(xe->drm.dev),
+	count = xe_configfs_get_ctx_restore_mid_bb(xe->drm.pdev,
 						   hwe->class, &user_batch);
 	if (!count)
 		return 0;
@@ -2292,6 +2292,8 @@ void xe_lrc_snapshot_print(struct xe_lrc_snapshot *snapshot, struct drm_printer 
 	if (!snapshot->lrc_snapshot)
 		return;
 
+	STUB();
+#ifdef notyet
 	drm_printf(p, "\t[HWSP].length: 0x%x\n", LRC_PPHWSP_SIZE);
 	drm_puts(p, "\t[HWSP].data: ");
 	for (i = 0; i < LRC_PPHWSP_SIZE; i += sizeof(u32)) {
@@ -2309,6 +2311,7 @@ void xe_lrc_snapshot_print(struct xe_lrc_snapshot *snapshot, struct drm_printer 
 
 		drm_puts(p, ascii85_encode(*val, dumped));
 	}
+#endif /* notyet */
 	drm_puts(p, "\n");
 }
 
