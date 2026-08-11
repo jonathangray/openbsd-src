@@ -50,6 +50,7 @@
 #define CONFIG_DRM_XE_PREEMPT_TIMEOUT		640000		/* us */
 #define CONFIG_DRM_XE_PREEMPT_TIMEOUT_MAX	10000000	/* us */
 #define CONFIG_DRM_XE_PREEMPT_TIMEOUT_MIN	1		/* us */
+#define CONFIG_DRM_XE_FORCE_PROBE		""
 
 #ifdef __HAVE_ACPI
 #include "acpi.h"
