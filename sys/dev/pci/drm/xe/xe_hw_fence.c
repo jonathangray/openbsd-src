@@ -16,15 +16,20 @@
 #include "xe_map.h"
 #include "xe_trace.h"
 
-static struct kmem_cache *xe_hw_fence_slab;
+static struct pool xe_hw_fence_slab;
 
 int __init xe_hw_fence_module_init(void)
 {
+#ifdef __linux__
 	xe_hw_fence_slab = kmem_cache_create("xe_hw_fence",
 					     sizeof(struct xe_hw_fence), 0,
 					     SLAB_HWCACHE_ALIGN, NULL);
 	if (!xe_hw_fence_slab)
 		return -ENOMEM;
+#else
+	pool_init(&xe_hw_fence_slab, sizeof(struct xe_hw_fence),
+	    CACHELINESIZE, IPL_TTY, 0, "xe_hw_fence", NULL);
+#endif
 
 	return 0;
 }
@@ -32,12 +37,20 @@ int __init xe_hw_fence_module_init(void)
 void xe_hw_fence_module_exit(void)
 {
 	rcu_barrier();
+#ifdef __linux__
 	kmem_cache_destroy(xe_hw_fence_slab);
+#else
+	pool_destroy(&xe_hw_fence_slab);
+#endif
 }
 
 static struct xe_hw_fence *fence_alloc(void)
 {
+#ifdef __linux__
 	return kmem_cache_zalloc(xe_hw_fence_slab, GFP_KERNEL);
+#else
+	return pool_get(&xe_hw_fence_slab, PR_WAITOK | PR_ZERO);
+#endif
 }
 
 static void fence_free(struct rcu_head *rcu)
@@ -46,7 +59,11 @@ static void fence_free(struct rcu_head *rcu)
 		container_of(rcu, struct xe_hw_fence, dma.rcu);
 
 	if (!WARN_ON_ONCE(!fence))
+#ifdef __linux__
 		kmem_cache_free(xe_hw_fence_slab, fence);
+#else
+		pool_put(&xe_hw_fence_slab, fence);
+#endif
 }
 
 static void hw_fence_irq_run_cb(struct irq_work *work)
@@ -75,7 +92,7 @@ static void hw_fence_irq_run_cb(struct irq_work *work)
 
 void xe_hw_fence_irq_init(struct xe_hw_fence_irq *irq)
 {
-	spin_lock_init(&irq->lock);
+	mtx_init(&irq->lock, IPL_TTY);
 	init_irq_work(&irq->work, hw_fence_irq_run_cb);
 	INIT_LIST_HEAD(&irq->pending);
 	irq->enabled = true;
