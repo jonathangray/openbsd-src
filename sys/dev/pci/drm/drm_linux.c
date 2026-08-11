@@ -3661,6 +3661,12 @@ hrtimer_forward_now(struct timeout *to, ktime_t val)
 	return 0;
 }
 
+int
+string_get_size(uint64_t size, uint64_t bsize, int units, char *buf, int blen)
+{
+	return snprintf(buf, blen, "%llu", size);
+}
+
 #ifdef __HAVE_FDT
 
 #include <dev/ofw/openfirm.h>
