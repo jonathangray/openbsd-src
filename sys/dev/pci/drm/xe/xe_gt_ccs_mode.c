@@ -88,6 +88,8 @@ void xe_gt_apply_ccs_mode(struct xe_gt *gt)
 	__xe_gt_apply_ccs_mode(gt, gt->ccs_mode);
 }
 
+#ifdef notyet
+
 static ssize_t
 num_cslices_show(struct device *kdev,
 		 struct device_attribute *attr, char *buf)
@@ -165,6 +167,8 @@ static const struct attribute *gt_ccs_mode_attrs[] = {
 	&dev_attr_num_cslices.attr,
 	NULL,
 };
+
+#endif /* notyet */
 
 static void xe_gt_ccs_mode_sysfs_fini(void *arg)
 {
