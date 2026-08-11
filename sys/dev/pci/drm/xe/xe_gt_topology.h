@@ -35,7 +35,11 @@ void xe_gt_topology_dump(struct xe_gt *gt, struct drm_printer *p);
 static inline unsigned int
 xe_gt_topology_mask_last_dss(const xe_dss_mask_t mask)
 {
+	STUB();
+	return 0;
+#ifdef notyet
 	return find_last_bit(mask, XE_MAX_DSS_FUSE_BITS);
+#endif
 }
 
 unsigned int

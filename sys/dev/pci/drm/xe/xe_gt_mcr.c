@@ -448,7 +448,7 @@ void xe_gt_mcr_init_early(struct xe_gt *gt)
 	BUILD_BUG_ON(IMPLICIT_STEERING + 1 != NUM_STEERING_TYPES);
 	BUILD_BUG_ON(ARRAY_SIZE(xe_steering_types) != NUM_STEERING_TYPES);
 
-	spin_lock_init(&gt->mcr_lock);
+	mtx_init(&gt->mcr_lock, IPL_NONE);
 
 	if (IS_SRIOV_VF(xe))
 		return;
