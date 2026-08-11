@@ -31,6 +31,7 @@
  * lb_voltage_regulator_version - Voltage regulator version provisioned by late
  * binding. Exposed only if supported by the device.
  */
+#ifdef notyet
 
 static ssize_t
 vram_d3cold_threshold_show(struct device *dev,
@@ -279,8 +280,13 @@ static const struct attribute_group auto_link_downgrade_attr_group = {
 	.attrs = auto_link_downgrade_attrs,
 };
 
+#endif /* notyet */
+
 int xe_device_sysfs_init(struct xe_device *xe)
 {
+	STUB();
+	return 0;
+#ifdef notyet
 	struct device *dev = xe->drm.dev;
 	int ret;
 
@@ -301,4 +307,5 @@ int xe_device_sysfs_init(struct xe_device *xe)
 	}
 
 	return 0;
+#endif
 }
