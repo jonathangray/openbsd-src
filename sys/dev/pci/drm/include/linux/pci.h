@@ -584,4 +584,16 @@ pci_resource_start(struct pci_dev *pdev, int bn)
 		return 0;
 	return start;
 }
+
+static inline int
+pci_sriov_get_totalvfs(struct pci_dev *pdev)
+{
+	return 0;
+}
+
+static inline int
+pci_sriov_set_totalvfs(struct pci_dev *pdev, uint16_t n)
+{
+	return -ENOSYS;
+}
 #endif /* _LINUX_PCI_H_ */
