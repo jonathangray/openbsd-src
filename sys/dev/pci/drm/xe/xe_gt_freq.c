@@ -48,6 +48,7 @@
  * - max_freq: Max frequency request.
  *             If max <= min, then freq_min becomes a fixed frequency request.
  */
+#ifdef notyet
 
 static struct xe_guc_pc *
 dev_to_pc(struct device *dev)
@@ -275,6 +276,8 @@ static void freq_fini(void *arg)
 	kobject_put(kobj);
 }
 
+#endif /* notyet */
+
 /**
  * xe_gt_freq_init - Initialize Xe Freq component
  * @gt: Xe GT object
@@ -291,6 +294,9 @@ int xe_gt_freq_init(struct xe_gt *gt)
 	if (xe->info.skip_guc_pc)
 		return 0;
 
+	STUB();
+	return 0;
+#ifdef notyet
 	gt->freq = kobject_create_and_add("freq0", gt->sysfs);
 	if (!gt->freq)
 		return -ENOMEM;
@@ -306,4 +312,5 @@ int xe_gt_freq_init(struct xe_gt *gt)
 		return err;
 
 	return xe_gt_throttle_init(gt);
+#endif
 }
