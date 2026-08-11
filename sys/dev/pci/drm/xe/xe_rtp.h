@@ -9,6 +9,9 @@
 #include <linux/types.h>
 #include <linux/xarray.h>
 
+#undef SET
+#undef CLR
+
 #define _XE_RTP_INCLUDE_PRIVATE_HELPERS
 
 #include "xe_rtp_helpers.h"
