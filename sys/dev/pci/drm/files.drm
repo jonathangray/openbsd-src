@@ -1557,7 +1557,7 @@ file	dev/pci/drm/xe/xe_gt_pagefault.c		xedrm
 #file	dev/pci/drm/xe/xe_gt_sriov_pf_policy.c		xedrm
 #file	dev/pci/drm/xe/xe_gt_sriov_pf_service.c		xedrm
 file	dev/pci/drm/xe/xe_gt_sriov_vf.c			xedrm
-file	dev/pci/drm/xe/xe_gt_sriov_vf_debugfs.c		xedrm
+#file	dev/pci/drm/xe/xe_gt_sriov_vf_debugfs.c		xedrm
 #file	dev/pci/drm/xe/xe_gt_stats.c			xedrm
 file	dev/pci/drm/xe/xe_gt_sysfs.c			xedrm
 file	dev/pci/drm/xe/xe_gt_throttle.c			xedrm
