@@ -17,7 +17,7 @@ static int xe_bo_apply_to_pinned(struct xe_device *xe,
 				 struct list_head *new_list,
 				 const xe_pinned_fn pinned_fn)
 {
-	LIST_HEAD(still_in_list);
+	DRM_LIST_HEAD(still_in_list);
 	struct xe_bo *bo;
 	int ret = 0;
 
@@ -332,7 +332,7 @@ static void xe_bo_pinned_fini(void *arg)
  */
 int xe_bo_pinned_init(struct xe_device *xe)
 {
-	spin_lock_init(&xe->pinned.lock);
+	mtx_init(&xe->pinned.lock, IPL_NONE);
 	INIT_LIST_HEAD(&xe->pinned.early.kernel_bo_present);
 	INIT_LIST_HEAD(&xe->pinned.early.evicted);
 	INIT_LIST_HEAD(&xe->pinned.late.kernel_bo_present);
