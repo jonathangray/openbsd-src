@@ -92,7 +92,7 @@ struct xe_guc {
 		 */
 		atomic_t reset_blocked;
 		/** @submission_state.lock: protects submission state */
-		struct mutex lock;
+		struct rwlock lock;
 		/** @submission_state.enabled: submission is enabled */
 		bool enabled;
 		/**
