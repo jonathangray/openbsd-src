@@ -53,7 +53,7 @@ struct xe_eu_stall_data_stream {
 	struct xe_gt *gt;
 	struct xe_bo *bo;
 	/* Lock to protect data buffer pointers */
-	struct mutex xecore_buf_lock;
+	struct rwlock xecore_buf_lock;
 	struct per_xecore_buf *xecore_buf;
 	struct {
 		bool reported_to_user;
@@ -64,7 +64,7 @@ struct xe_eu_stall_data_stream {
 
 struct xe_eu_stall_gt {
 	/* Lock to protect stream */
-	struct mutex stream_lock;
+	struct rwlock stream_lock;
 	/* EU stall data stream */
 	struct xe_eu_stall_data_stream *stream;
 	/* Workqueue to schedule buffer pointers polling work */
@@ -219,7 +219,7 @@ int xe_eu_stall_init(struct xe_gt *gt)
 		goto exit;
 	}
 
-	mutex_init(&gt->eu_stall->stream_lock);
+	rw_init(&gt->eu_stall->stream_lock, "eustlk");
 
 	gt->eu_stall->buf_ptr_poll_wq = alloc_ordered_workqueue("xe_eu_stall", 0);
 	if (!gt->eu_stall->buf_ptr_poll_wq) {

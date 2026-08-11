@@ -197,7 +197,7 @@ struct xe_oa_stream {
 	struct xe_hw_engine *hwe;
 
 	/** @stream_lock: Lock serializing stream operations */
-	struct mutex stream_lock;
+	struct rwlock stream_lock;
 
 	/** @sample: true if DRM_XE_OA_PROP_SAMPLE_OA is provided */
 	bool sample;

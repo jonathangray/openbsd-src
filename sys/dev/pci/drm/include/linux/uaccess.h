@@ -23,6 +23,7 @@
 #include <uvm/uvm_extern.h>
 
 #include <linux/sched.h>
+#include <linux/nospec.h>
 
 static inline unsigned long
 __copy_to_user(void *to, const void *from, unsigned long len)
