@@ -569,4 +569,19 @@ dev_is_pci(struct device *dev)
 {
 	return true;
 }
+
+static inline bus_addr_t
+pci_resource_start(struct pci_dev *pdev, int bn)
+{
+	pcireg_t mtype;
+	bus_addr_t start;
+	bus_size_t size;
+	int bar = 10 + (bn * 4);
+
+	mtype = pci_mapreg_type(pdev->pc, pdev->tag, bar);
+	if (pci_mapreg_info(pdev->pc, pdev->tag, bar,
+	    mtype, &start, &size, NULL))
+		return 0;
+	return start;
+}
 #endif /* _LINUX_PCI_H_ */
