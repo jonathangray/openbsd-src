@@ -21,11 +21,12 @@
 #include "xe_trace.h"
 #include "xe_vm.h"
 
-static struct kmem_cache *xe_sched_job_slab;
-static struct kmem_cache *xe_sched_job_parallel_slab;
+static struct pool xe_sched_job_slab;
+static struct pool xe_sched_job_parallel_slab;
 
 int __init xe_sched_job_module_init(void)
 {
+#ifdef __linux__
 	xe_sched_job_slab =
 		kmem_cache_create("xe_sched_job",
 				  sizeof(struct xe_sched_job) +
@@ -44,20 +45,38 @@ int __init xe_sched_job_module_init(void)
 		kmem_cache_destroy(xe_sched_job_slab);
 		return -ENOMEM;
 	}
+#else
+	pool_init(&xe_sched_job_slab, sizeof(struct xe_sched_job) +
+	    sizeof(struct xe_job_ptrs), CACHELINESIZE, IPL_TTY, 0,
+	    "xe_sched_job", NULL);
+	pool_init(&xe_sched_job_parallel_slab, sizeof(struct xe_sched_job) +
+	    sizeof(struct xe_job_ptrs) * XE_HW_ENGINE_MAX_INSTANCE,
+	    CACHELINESIZE, IPL_TTY, 0, "xe_sched_job_parallel", NULL);
+#endif
 
 	return 0;
 }
 
 void xe_sched_job_module_exit(void)
 {
+#ifdef __linux__
 	kmem_cache_destroy(xe_sched_job_slab);
 	kmem_cache_destroy(xe_sched_job_parallel_slab);
+#else
+	pool_destroy(&xe_sched_job_slab);
+	pool_destroy(&xe_sched_job_parallel_slab);
+#endif
 }
 
 static struct xe_sched_job *job_alloc(bool parallel)
 {
+#ifdef __linux__
 	return kmem_cache_zalloc(parallel ? xe_sched_job_parallel_slab :
 				 xe_sched_job_slab, GFP_KERNEL);
+#else
+	return pool_get(parallel ? &xe_sched_job_parallel_slab :
+				 &xe_sched_job_slab, PR_WAITOK | PR_ZERO);
+#endif
 }
 
 bool xe_sched_job_is_migration(struct xe_exec_queue *q)
@@ -70,8 +89,13 @@ static void job_free(struct xe_sched_job *job)
 	struct xe_exec_queue *q = job->q;
 	bool is_migration = xe_sched_job_is_migration(q);
 
+#ifdef __linux__
 	kmem_cache_free(xe_exec_queue_is_parallel(job->q) || is_migration ?
 			xe_sched_job_parallel_slab : xe_sched_job_slab, job);
+#else
+	pool_put(xe_exec_queue_is_parallel(job->q) || is_migration ?
+			&xe_sched_job_parallel_slab : &xe_sched_job_slab, job);
+#endif
 }
 
 static struct xe_device *job_to_xe(struct xe_sched_job *job)
