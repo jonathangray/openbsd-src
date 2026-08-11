@@ -49,7 +49,7 @@ struct xe_migrate {
 	/** @tile: Backpointer to the tile this struct xe_migrate belongs to. */
 	struct xe_tile *tile;
 	/** @job_mutex: Timeline mutex for @eng. */
-	struct mutex job_mutex;
+	struct rwlock job_mutex;
 	/** @pt_bo: Page-table buffer object. */
 	struct xe_bo *pt_bo;
 	/** @batch_base_ofs: VM offset of the migration batch buffer */

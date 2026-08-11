@@ -26,7 +26,7 @@ struct xe_ttm_vram_mgr {
 	/** @default_page_size: default page size */
 	u64 default_page_size;
 	/** @lock: protects allocations of VRAM */
-	struct mutex lock;
+	struct rwlock lock;
 	/** @mem_type: The TTM memory type */
 	u32 mem_type;
 };

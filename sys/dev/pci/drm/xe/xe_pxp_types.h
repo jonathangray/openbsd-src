@@ -98,7 +98,7 @@ struct xe_pxp {
 	} irq;
 
 	/** @mutex: protects the pxp status and the queue list */
-	struct mutex mutex;
+	struct rwlock mutex;
 	/** @status: the current pxp status */
 	enum xe_pxp_status status;
 	/** @activation: completion struct that tracks pxp start */

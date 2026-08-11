@@ -34,7 +34,7 @@ struct xe_guc_pc {
 	/** @stashed_max_freq: Stash the current maximum freq */
 	u32 stashed_max_freq;
 	/** @freq_lock: Let's protect the frequencies */
-	struct mutex freq_lock;
+	struct rwlock freq_lock;
 	/** @freq_ready: Only handle freq changes, if they are really ready */
 	bool freq_ready;
 	/** @power_profile: Base or power_saving profile */

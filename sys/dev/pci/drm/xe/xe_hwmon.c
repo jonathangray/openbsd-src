@@ -120,7 +120,7 @@ struct xe_hwmon {
 	/** @xe: Xe device */
 	struct xe_device *xe;
 	/** @hwmon_lock: lock for rw attributes*/
-	struct mutex hwmon_lock;
+	struct rwlock hwmon_lock;
 	/** @scl_shift_power: pkg power unit */
 	int scl_shift_power;
 	/** @scl_shift_energy: pkg energy unit */
