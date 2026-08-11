@@ -294,7 +294,7 @@ int xe_late_bind_fw_load(struct xe_late_bind *late_bind)
 static int __xe_late_bind_fw_init(struct xe_late_bind *late_bind, u32 fw_id)
 {
 	struct xe_device *xe = late_bind_to_xe(late_bind);
-	struct pci_dev *pdev = to_pci_dev(xe->drm.dev);
+	struct pci_dev *pdev = xe->drm.pdev;
 	struct xe_late_bind_fw *lb_fw;
 	const struct firmware *fw;
 	u32 num_fans;
