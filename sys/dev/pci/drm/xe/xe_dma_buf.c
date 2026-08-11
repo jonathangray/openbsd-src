@@ -25,6 +25,9 @@ MODULE_IMPORT_NS("DMA_BUF");
 static int xe_dma_buf_attach(struct dma_buf *dmabuf,
 			     struct dma_buf_attachment *attach)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct drm_gem_object *obj = attach->dmabuf->priv;
 
 	if (attach->peer2peer &&
@@ -36,6 +39,7 @@ static int xe_dma_buf_attach(struct dma_buf *dmabuf,
 
 	xe_pm_runtime_get(to_xe_device(obj->dev));
 	return 0;
+#endif
 }
 
 static void xe_dma_buf_detach(struct dma_buf *dmabuf,
@@ -90,6 +94,8 @@ static void xe_dma_buf_unpin(struct dma_buf_attachment *attach)
 static struct sg_table *xe_dma_buf_map(struct dma_buf_attachment *attach,
 				       enum dma_data_direction dir)
 {
+	return ERR_PTR(-ENOSYS);
+#ifdef notyet
 	struct dma_buf *dma_buf = attach->dmabuf;
 	struct drm_gem_object *obj = dma_buf->priv;
 	struct xe_bo *bo = gem_to_xe_bo(obj);
@@ -141,12 +147,15 @@ error_free:
 	sg_free_table(sgt);
 	kfree(sgt);
 	return ERR_PTR(-EBUSY);
+#endif
 }
 
 static void xe_dma_buf_unmap(struct dma_buf_attachment *attach,
 			     struct sg_table *sgt,
 			     enum dma_data_direction dir)
 {
+	STUB();
+#ifdef notyet
 	if (sg_page(sgt->sgl)) {
 		dma_unmap_sgtable(attach->dev, sgt, dir, 0);
 		sg_free_table(sgt);
@@ -154,6 +163,7 @@ static void xe_dma_buf_unmap(struct dma_buf_attachment *attach,
 	} else {
 		xe_ttm_vram_mgr_free_sgt(attach->dev, dir, sgt);
 	}
+#endif
 }
 
 static int xe_dma_buf_begin_cpu_access(struct dma_buf *dma_buf,
@@ -187,17 +197,21 @@ static int xe_dma_buf_begin_cpu_access(struct dma_buf *dma_buf,
 }
 
 static const struct dma_buf_ops xe_dmabuf_ops = {
+#ifdef notyet
 	.attach = xe_dma_buf_attach,
 	.detach = xe_dma_buf_detach,
 	.pin = xe_dma_buf_pin,
 	.unpin = xe_dma_buf_unpin,
 	.map_dma_buf = xe_dma_buf_map,
 	.unmap_dma_buf = xe_dma_buf_unmap,
+#endif
 	.release = drm_gem_dmabuf_release,
+#ifdef notyet
 	.begin_cpu_access = xe_dma_buf_begin_cpu_access,
 	.mmap = drm_gem_dmabuf_mmap,
 	.vmap = drm_gem_dmabuf_vmap,
 	.vunmap = drm_gem_dmabuf_vunmap,
+#endif
 };
 
 struct dma_buf *xe_gem_prime_export(struct drm_gem_object *obj, int flags)
@@ -331,6 +345,7 @@ struct drm_gem_object *xe_gem_prime_import(struct drm_device *dev,
 		attach_ops = test->attach_ops;
 #endif
 
+#ifdef notyet
 	attach = dma_buf_dynamic_attach(dma_buf, dev->dev, attach_ops, obj);
 	if (IS_ERR(attach)) {
 		xe_bo_put(gem_to_xe_bo(obj));
@@ -340,6 +355,11 @@ struct drm_gem_object *xe_gem_prime_import(struct drm_device *dev,
 	get_dma_buf(dma_buf);
 	obj->import_attach = attach;
 	return obj;
+#else
+	STUB();
+	xe_bo_put(gem_to_xe_bo(obj));
+	return ERR_PTR(-ENOSYS);
+#endif
 }
 
 #if IS_ENABLED(CONFIG_DRM_XE_KUNIT_TEST)

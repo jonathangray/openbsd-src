@@ -39,6 +39,7 @@ struct dma_buf {
 struct dma_buf_attachment {
 	struct dma_buf *dmabuf;
 	void *importer_priv;
+	bool peer2peer;
 };
 
 struct dma_buf_attach_ops {
