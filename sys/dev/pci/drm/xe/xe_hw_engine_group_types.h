@@ -43,7 +43,7 @@ struct xe_hw_engine_group {
 	 * mutual exclusion between execution only in faulting LR mode and
 	 * execution only in DMA_FENCE mode
 	 */
-	struct rw_semaphore mode_sem;
+	struct rwlock mode_sem;
 	/** @cur_mode: current execution mode of this hw engine group */
 	enum xe_hw_engine_group_execution_mode cur_mode;
 };
