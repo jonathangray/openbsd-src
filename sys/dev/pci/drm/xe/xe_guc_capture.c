@@ -396,6 +396,8 @@ static int guc_capture_get_steer_reg_num(struct xe_device *xe)
 
 static void guc_capture_alloc_steered_lists(struct xe_guc *guc)
 {
+	STUB();
+#ifdef notyet
 	struct xe_gt *gt = guc_to_gt(guc);
 	u16 slice, subslice;
 	int dss, i, total = 0;
@@ -479,6 +481,7 @@ static void guc_capture_alloc_steered_lists(struct xe_guc *guc)
 
 	xe_gt_dbg(guc_to_gt(guc), "capture found %d ext-regs.\n", total);
 	guc->capture->extlists = extlists;
+#endif
 }
 
 static int
