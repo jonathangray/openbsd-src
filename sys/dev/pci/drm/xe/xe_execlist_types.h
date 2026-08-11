@@ -26,7 +26,7 @@ struct xe_execlist_port {
 
 	struct xe_execlist_exec_queue *running_exl;
 
-	struct timer_list irq_fail;
+	struct timeout irq_fail;
 
 	struct xe_lrc *lrc;
 };

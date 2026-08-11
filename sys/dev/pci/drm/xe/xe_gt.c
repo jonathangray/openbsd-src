@@ -453,7 +453,7 @@ int xe_gt_init_early(struct xe_gt *gt)
 	xe_wa_process_gt_oob(gt);
 
 	xe_force_wake_init_gt(gt, gt_to_fw(gt));
-	spin_lock_init(&gt->global_invl_lock);
+	mtx_init(&gt->global_invl_lock, IPL_TTY);
 
 	err = xe_gt_tlb_inval_init_early(gt);
 	if (err)
