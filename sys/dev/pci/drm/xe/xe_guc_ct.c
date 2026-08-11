@@ -478,7 +478,7 @@ static void guc_ct_change_state(struct xe_guc_ct *ct,
 
 static bool ct_needs_safe_mode(struct xe_guc_ct *ct)
 {
-	return !pci_dev_msi_enabled(to_pci_dev(ct_to_xe(ct)->drm.dev));
+	return !pci_dev_msi_enabled(ct_to_xe(ct)->drm.pdev);
 }
 
 static bool ct_restart_safe_mode_worker(struct xe_guc_ct *ct)

@@ -48,6 +48,7 @@ void	dev_set_drvdata(struct device *, void *);
 
 /* XXX run callback on detach/shutdown */
 #define devm_add_action_or_reset(x, y, z)	0
+#define devm_remove_action(x, y, z)
 
 static inline int
 devm_device_add_group(struct device *dev, const struct attribute_group *g)

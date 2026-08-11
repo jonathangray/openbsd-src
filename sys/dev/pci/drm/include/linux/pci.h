@@ -397,6 +397,12 @@ pci_disable_msi(struct pci_dev *pdev)
 {
 }
 
+static inline bool
+pci_dev_msi_enabled(struct pci_dev *pdev)
+{
+	return pdev->msi_enabled;
+}
+
 typedef enum {
 	PCI_D0,
 	PCI_D1,
