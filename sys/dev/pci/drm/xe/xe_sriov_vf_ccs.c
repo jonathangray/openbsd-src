@@ -119,10 +119,14 @@
 static u64 get_ccs_bb_pool_size(struct xe_device *xe)
 {
 	u64 sys_mem_size, ccs_mem_size, ptes, bb_pool_size;
+#ifdef __linux__
 	struct sysinfo si;
 
 	si_meminfo(&si);
 	sys_mem_size = si.totalram * si.mem_unit;
+#else
+	sys_mem_size = ptoa(physmem);
+#endif
 	ccs_mem_size = div64_u64(sys_mem_size, NUM_BYTES_PER_CCS_BYTE(xe));
 	ptes = DIV_ROUND_UP_ULL(sys_mem_size + ccs_mem_size, XE_PAGE_SIZE);
 
