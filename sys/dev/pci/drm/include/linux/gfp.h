@@ -21,6 +21,7 @@
 #define __GFP_RECLAIMABLE	0
 #define __GFP_NOMEMALLOC	0
 #define __GFP_HIGH		0
+#define __GFP_ACCOUNT		0
 
 #define GFP_ATOMIC		M_NOWAIT
 #define GFP_NOWAIT		M_NOWAIT

@@ -446,7 +446,7 @@ static void preempt_rebind_work_func(struct work_struct *w)
 	struct xe_validation_ctx ctx;
 	struct drm_exec exec;
 	unsigned int fence_count = 0;
-	LIST_HEAD(preempt_fences);
+	DRM_LIST_HEAD(preempt_fences);
 	int err = 0;
 	long wait;
 	int __maybe_unused tries = 0;
@@ -1460,6 +1460,7 @@ struct xe_vm *xe_vm_create(struct xe_device *xe, u32 flags, struct xe_file *xef)
 	 * of deadlock, but we need to tell lockdep that this is the case or it
 	 * will print a warning.
 	 */
+#ifdef __linux__
 	if (flags & XE_VM_FLAG_GSC) {
 		static struct lock_class_key gsc_vm_key;
 
@@ -1468,12 +1469,16 @@ struct xe_vm *xe_vm_create(struct xe_device *xe, u32 flags, struct xe_file *xef)
 		init_rwsem(&vm->lock);
 	}
 	mutex_init(&vm->snap_mutex);
+#else
+	rw_init(&vm->lock, "xevm");
+	rw_init(&vm->snap_mutex, "xevms");
+#endif
 
 	INIT_LIST_HEAD(&vm->rebind_list);
 
 	INIT_LIST_HEAD(&vm->userptr.repin_list);
 	INIT_LIST_HEAD(&vm->userptr.invalidated);
-	spin_lock_init(&vm->userptr.invalidated_lock);
+	mtx_init(&vm->userptr.invalidated_lock, IPL_NONE);
 
 	ttm_lru_bulk_move_init(&vm->lru_bulk_move);
 
@@ -1686,7 +1691,7 @@ static void xe_vm_close(struct xe_vm *vm)
 
 void xe_vm_close_and_put(struct xe_vm *vm)
 {
-	LIST_HEAD(contested);
+	DRM_LIST_HEAD(contested);
 	struct xe_device *xe = vm->xe;
 	struct xe_tile *tile;
 	struct xe_vma *vma, *next_vma;
@@ -4036,9 +4041,11 @@ int xe_vm_invalidate_vma(struct xe_vma *vma)
 				       (lockdep_is_held_type(&vm->svm.gpusvm.notifier_lock, 1) &&
 					lockdep_is_held(&xe_vm_resv(vm)->lock.base)));
 
+#ifdef notyet
 			WARN_ON_ONCE(!mmu_interval_check_retry
 				     (&to_userptr_vma(vma)->userptr.notifier,
 				      to_userptr_vma(vma)->userptr.pages.notifier_seq));
+#endif
 			WARN_ON_ONCE(!dma_resv_test_signaled(xe_vm_resv(vm),
 							     DMA_RESV_USAGE_BOOKKEEP));
 
@@ -4140,12 +4147,15 @@ struct xe_vm_snapshot *xe_vm_snapshot_capture(struct xe_vm *vm)
 			snap->snap[i].bo = xe_bo_get(bo);
 			snap->snap[i].bo_ofs = xe_vma_bo_offset(vma);
 		} else if (xe_vma_is_userptr(vma)) {
+			STUB();
+#ifdef notyet
 			struct mm_struct *mm =
 				to_userptr_vma(vma)->userptr.notifier.mm;
 
 			if (mmget_not_zero(mm))
 				snap->snap[i].mm = mm;
 			else
+#endif
 				snap->snap[i].data = ERR_PTR(-EFAULT);
 
 			snap->snap[i].bo_ofs = xe_vma_userptr(vma);
@@ -4183,15 +4193,19 @@ void xe_vm_snapshot_capture_delayed(struct xe_vm_snapshot *snap)
 					 snap->snap[i].data, snap->snap[i].len);
 		} else {
 			void __user *userptr = (void __user *)(size_t)snap->snap[i].bo_ofs;
-
+			STUB();
+#ifdef notyet
 			kthread_use_mm(snap->snap[i].mm);
 			if (!copy_from_user(snap->snap[i].data, userptr, snap->snap[i].len))
 				err = 0;
 			else
+#endif
 				err = -EFAULT;
+#ifdef notyet
 			kthread_unuse_mm(snap->snap[i].mm);
 
 			mmput(snap->snap[i].mm);
+#endif
 			snap->snap[i].mm = NULL;
 		}
 
@@ -4226,12 +4240,15 @@ void xe_vm_snapshot_print(struct xe_vm_snapshot *snap, struct drm_printer *p)
 
 		drm_printf(p, "[%llx].data: ", snap->snap[i].ofs);
 
+		STUB();
+#ifdef notyet
 		for (j = 0; j < snap->snap[i].len; j += sizeof(u32)) {
 			u32 *val = snap->snap[i].data + j;
 			char dumped[ASCII85_BUFSZ];
 
 			drm_puts(p, ascii85_encode(*val, dumped));
 		}
+#endif
 
 		drm_puts(p, "\n");
 
@@ -4251,8 +4268,10 @@ void xe_vm_snapshot_free(struct xe_vm_snapshot *snap)
 		if (!IS_ERR(snap->snap[i].data))
 			kvfree(snap->snap[i].data);
 		xe_bo_put(snap->snap[i].bo);
+#ifdef notyet
 		if (snap->snap[i].mm)
 			mmput(snap->snap[i].mm);
+#endif
 	}
 	kvfree(snap);
 }
