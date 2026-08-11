@@ -129,7 +129,7 @@ struct xe_guc_ct {
 	/** @bo: XE BO for CT */
 	struct xe_bo *bo;
 	/** @lock: protects everything in CT layer */
-	struct mutex lock;
+	struct rwlock lock;
 	/** @fast_lock: protects G2H channel and credits */
 	spinlock_t fast_lock;
 	/** @ctbs: buffers for sending and receiving commands */

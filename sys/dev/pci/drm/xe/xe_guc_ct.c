@@ -238,7 +238,7 @@ int xe_guc_ct_init_noalloc(struct xe_guc_ct *ct)
 	if (!ct->g2h_wq)
 		return -ENOMEM;
 
-	spin_lock_init(&ct->fast_lock);
+	mtx_init(&ct->fast_lock, IPL_TTY);
 	xa_init(&ct->fence_lookup);
 	INIT_WORK(&ct->g2h_worker, g2h_worker_func);
 	INIT_DELAYED_WORK(&ct->safe_mode_worker, safe_mode_worker_func);
