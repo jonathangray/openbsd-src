@@ -105,7 +105,7 @@ int xe_display_init_early(struct xe_device *xe)
 		return 0;
 
 	/* Fake uncore lock */
-	spin_lock_init(&xe->uncore.lock);
+	mtx_init(&xe->uncore.lock, IPL_NONE);
 
 	intel_display_driver_early_probe(display);
 
@@ -531,7 +531,7 @@ static void display_device_remove(struct drm_device *dev, void *arg)
  */
 int xe_display_probe(struct xe_device *xe)
 {
-	struct pci_dev *pdev = to_pci_dev(xe->drm.dev);
+	struct pci_dev *pdev = xe->drm.pdev;
 	struct intel_display *display;
 	int err;
 

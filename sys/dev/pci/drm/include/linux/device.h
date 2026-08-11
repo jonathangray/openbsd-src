@@ -45,6 +45,9 @@ void	dev_set_drvdata(struct device *, void *);
 #define devm_kzalloc(x, y, z)	kzalloc(y, z)
 #define devm_kfree(x, y)	kfree(y)
 
+/* XXX run callback on detach/shutdown */
+#define devm_add_action_or_reset(x, y, z)	0
+
 static inline int
 devm_device_add_group(struct device *dev, const struct attribute_group *g)
 {
