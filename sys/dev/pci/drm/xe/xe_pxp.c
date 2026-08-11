@@ -734,7 +734,7 @@ void xe_pxp_exec_queue_remove(struct xe_pxp *pxp, struct xe_exec_queue *q)
 static void pxp_invalidate_queues(struct xe_pxp *pxp)
 {
 	struct xe_exec_queue *tmp, *q;
-	LIST_HEAD(to_clean);
+	DRM_LIST_HEAD(to_clean);
 
 	spin_lock_irq(&pxp->queues.lock);
 

@@ -556,7 +556,7 @@ void xe_ggtt_shift_nodes_locked(struct xe_ggtt *ggtt, s64 shift)
 {
 	struct xe_tile *tile __maybe_unused = ggtt->tile;
 	struct drm_mm_node *node, *tmpn;
-	LIST_HEAD(temp_list_head);
+	DRM_LIST_HEAD(temp_list_head);
 
 	lockdep_assert_held(&ggtt->lock);
 
