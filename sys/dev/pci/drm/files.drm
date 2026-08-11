@@ -1609,7 +1609,7 @@ file	dev/pci/drm/xe/xe_pci.c				xedrm
 #file	dev/pci/drm/xe/xe_pci_sriov.c			xedrm
 file	dev/pci/drm/xe/xe_pcode.c			xedrm
 file	dev/pci/drm/xe/xe_pm.c				xedrm
-file	dev/pci/drm/xe/xe_pmu.c				xedrm
+#file	dev/pci/drm/xe/xe_pmu.c				xedrm
 file	dev/pci/drm/xe/xe_preempt_fence.c		xedrm
 file	dev/pci/drm/xe/xe_psmi.c			xedrm
 file	dev/pci/drm/xe/xe_pt.c				xedrm
