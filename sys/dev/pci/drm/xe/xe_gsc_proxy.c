@@ -496,7 +496,7 @@ int xe_gsc_proxy_init(struct xe_gsc *gsc)
 	struct xe_tile *tile = gt_to_tile(gt);
 	struct xe_device *xe = tile_to_xe(tile);
 
-	mutex_init(&gsc->proxy.mutex);
+	rw_init(&gsc->proxy.mutex, "xegscp");
 
 	if (!IS_ENABLED(CONFIG_INTEL_MEI_GSC_PROXY)) {
 		xe_gt_info(gt, "can't init GSC proxy due to missing mei component\n");

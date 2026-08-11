@@ -55,7 +55,7 @@ struct xe_gsc {
 		/** @proxy.component: struct for communication with mei component */
 		struct i915_gsc_proxy_component *component;
 		/** @proxy.mutex: protects the component binding and usage */
-		struct mutex mutex;
+		struct rwlock mutex;
 		/** @proxy.component_added: whether the component has been added */
 		bool component_added;
 		/** @proxy.started: whether the proxy has been started */
