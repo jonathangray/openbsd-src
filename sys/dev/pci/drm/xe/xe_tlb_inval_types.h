@@ -82,7 +82,7 @@ struct xe_tlb_inval {
 #define TLB_INVALIDATION_SEQNO_MAX	0x100000
 	int seqno;
 	/** @tlb_invalidation.seqno_lock: protects @tlb_invalidation.seqno */
-	struct mutex seqno_lock;
+	struct rwlock seqno_lock;
 	/**
 	 * @seqno_recv: last received TLB invalidation seqno, protected by
 	 * CT lock

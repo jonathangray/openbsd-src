@@ -132,8 +132,8 @@ int xe_gt_tlb_inval_init_early(struct xe_gt *gt)
 	tlb_inval->xe = xe;
 	tlb_inval->seqno = 1;
 	INIT_LIST_HEAD(&tlb_inval->pending_fences);
-	spin_lock_init(&tlb_inval->pending_lock);
-	spin_lock_init(&tlb_inval->lock);
+	mtx_init(&tlb_inval->pending_lock, IPL_TTY);
+	mtx_init(&tlb_inval->lock, IPL_TTY);
 	INIT_DELAYED_WORK(&tlb_inval->fence_tdr, xe_tlb_inval_fence_timeout);
 
 	err = drmm_mutex_init(&xe->drm, &tlb_inval->seqno_lock);
