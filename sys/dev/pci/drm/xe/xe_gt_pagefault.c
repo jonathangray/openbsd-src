@@ -419,7 +419,7 @@ static int xe_alloc_pf_queue(struct xe_gt *gt, struct pf_queue *pf_queue)
 	if (!pf_queue->data)
 		return -ENOMEM;
 
-	spin_lock_init(&pf_queue->lock);
+	mtx_init(&pf_queue->lock, IPL_TTY);
 	INIT_WORK(&pf_queue->worker, pf_queue_work_func);
 
 	return 0;
@@ -440,7 +440,7 @@ int xe_gt_pagefault_init(struct xe_gt *gt)
 	}
 	for (i = 0; i < NUM_ACC_QUEUE; ++i) {
 		gt->usm.acc_queue[i].gt = gt;
-		spin_lock_init(&gt->usm.acc_queue[i].lock);
+		mtx_init(&gt->usm.acc_queue[i].lock, IPL_NONE);
 		INIT_WORK(&gt->usm.acc_queue[i].worker, acc_queue_work_func);
 	}
 
