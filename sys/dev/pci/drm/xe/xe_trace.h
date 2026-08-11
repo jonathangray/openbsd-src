@@ -3,6 +3,9 @@
 #ifndef _XE_TRACE_H_
 #define _XE_TRACE_H_
 
+#include "xe_guc_exec_queue_types.h"
+#include "xe_sched_job.h"
+
 #define trace_xe_eu_stall_data_read(a, b, c, d, e, f)
 #define trace_xe_exec_queue_cleanup_entity(a)
 #define trace_xe_exec_queue_close(a)
