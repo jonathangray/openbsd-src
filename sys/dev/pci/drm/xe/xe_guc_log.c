@@ -3,6 +3,7 @@
  * Copyright © 2022 Intel Corporation
  */
 
+#include <linux/kconfig.h>
 #include "xe_guc_log.h"
 
 #include <linux/fault-inject.h>
