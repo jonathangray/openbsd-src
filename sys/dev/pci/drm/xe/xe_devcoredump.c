@@ -458,6 +458,8 @@ int xe_devcoredump_init(struct xe_device *xe)
 void xe_print_blob_ascii85(struct drm_printer *p, const char *prefix, char suffix,
 			   const void *blob, size_t offset, size_t size)
 {
+	STUB();
+#ifdef notyet
 	const u32 *blob32 = (const u32 *)blob;
 	char buff[ASCII85_BUFSZ], *line_buff;
 	size_t line_pos = 0;
@@ -519,4 +521,5 @@ void xe_print_blob_ascii85(struct drm_printer *p, const char *prefix, char suffi
 
 #undef MIN_SPACE
 #undef DMESG_MAX_LINE_LEN
+#endif
 }
