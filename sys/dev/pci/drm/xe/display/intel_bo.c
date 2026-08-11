@@ -32,10 +32,12 @@ void intel_bo_flush_if_display(struct drm_gem_object *obj)
 {
 }
 
+#ifdef notyet
 int intel_bo_fb_mmap(struct drm_gem_object *obj, struct vm_area_struct *vma)
 {
 	return drm_gem_prime_mmap(obj, vma);
 }
+#endif
 
 int intel_bo_read_from_page(struct drm_gem_object *obj, u64 offset, void *dst, int size)
 {
