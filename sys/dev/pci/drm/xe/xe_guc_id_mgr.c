@@ -109,6 +109,9 @@ static unsigned int find_last_zero_area(unsigned long *bitmap,
 	unsigned int found = total;
 	unsigned int rs, re, range;
 
+	STUB();
+	return 0;
+#ifdef notyet
 	for_each_clear_bitrange(rs, re, bitmap, total) {
 		range = re - rs;
 		if (range < count)
@@ -116,6 +119,7 @@ static unsigned int find_last_zero_area(unsigned long *bitmap,
 		found = rs + (range - count);
 	}
 	return found;
+#endif
 }
 
 static int idm_reserve_chunk_locked(struct xe_guc_id_mgr *idm,
@@ -145,7 +149,12 @@ static int idm_reserve_chunk_locked(struct xe_guc_id_mgr *idm,
 		 * For regular IDs reservations (used by submission code)
 		 * we start searching from the lower range of IDs.
 		 */
+#ifdef notyet
 		id = bitmap_find_next_zero_area(idm->bitmap, idm->total, 0, count, 0);
+#else
+		STUB();
+		id = 0;
+#endif
 	}
 	if (id >= idm->total)
 		return -ENOSPC;
@@ -258,8 +267,11 @@ static void idm_print_locked(struct xe_guc_id_mgr *idm, struct drm_printer *p, i
 		return;
 
 	drm_printf_indent(p, indent, "used %u\n", idm->used);
+	STUB();
+#ifdef notyet
 	for_each_set_bitrange(rs, re, idm->bitmap, idm->total)
 		drm_printf_indent(p, indent, "range %u..%u (%u)\n", rs, re - 1, re - rs);
+#endif
 }
 
 /**
