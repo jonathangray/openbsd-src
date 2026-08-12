@@ -227,7 +227,7 @@ static void __xe_ggtt_init_early(struct xe_ggtt *ggtt, u32 reserved)
 {
 	drm_mm_init(&ggtt->mm, reserved,
 		    ggtt->size - reserved);
-	mutex_init(&ggtt->lock);
+	rw_init(&ggtt->lock, "xeggtt");
 	primelockdep(ggtt);
 }
 
@@ -262,7 +262,7 @@ static void dev_fini_ggtt(void *arg)
 int xe_ggtt_init_early(struct xe_ggtt *ggtt)
 {
 	struct xe_device *xe = tile_to_xe(ggtt->tile);
-	struct pci_dev *pdev = to_pci_dev(xe->drm.dev);
+	struct pci_dev *pdev = xe->drm.pdev;
 	unsigned int gsm_size;
 	int err;
 
