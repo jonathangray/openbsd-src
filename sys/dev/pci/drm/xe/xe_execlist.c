@@ -241,17 +241,20 @@ static void xe_execlist_make_active(struct xe_execlist_exec_queue *exl)
 	spin_unlock_irq(&port->lock);
 }
 
-static void xe_execlist_port_irq_fail_timer(struct timer_list *timer)
+static void xe_execlist_port_irq_fail_timer(void *arg)
 {
-	struct xe_execlist_port *port =
-		container_of(timer, struct xe_execlist_port, irq_fail);
+	struct xe_execlist_port *port = arg;
 
 	spin_lock_irq(&port->lock);
 	xe_execlist_port_irq_handler_locked(port);
 	spin_unlock_irq(&port->lock);
 
+#ifdef __linux__
 	port->irq_fail.expires = jiffies + msecs_to_jiffies(1000);
 	add_timer(&port->irq_fail);
+#else
+	timeout_add_msec(&port->irq_fail, 1000);
+#endif
 }
 
 struct xe_execlist_port *xe_execlist_port_create(struct xe_device *xe,
@@ -275,7 +278,7 @@ struct xe_execlist_port *xe_execlist_port_create(struct xe_device *xe,
 		goto err;
 	}
 
-	spin_lock_init(&port->lock);
+	mtx_init(&port->lock, IPL_TTY);
 	for (i = 0; i < ARRAY_SIZE(port->active); i++)
 		INIT_LIST_HEAD(&port->active[i]);
 
@@ -285,9 +288,14 @@ struct xe_execlist_port *xe_execlist_port_create(struct xe_device *xe,
 	hwe->irq_handler = xe_execlist_port_irq_handler;
 
 	/* TODO: Fix the interrupt code so it doesn't race like mad */
+#ifdef __linux__
 	timer_setup(&port->irq_fail, xe_execlist_port_irq_fail_timer, 0);
 	port->irq_fail.expires = jiffies + msecs_to_jiffies(1000);
 	add_timer(&port->irq_fail);
+#else
+	timeout_set(&port->irq_fail, xe_execlist_port_irq_fail_timer, port);
+	timeout_add_msec(&port->irq_fail, 1000);
+#endif
 
 	return port;
 
