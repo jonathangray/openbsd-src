@@ -19,5 +19,6 @@ void drmm_kfree(struct drm_device *, void *);
 int drmm_add_action(struct drm_device *, drmm_func_t, void *);
 int drmm_add_action_or_reset(struct drm_device *, drmm_func_t, void *);
 int drmm_mutex_init(struct drm_device *, struct rwlock *);
+void __drmm_workqueue_release(struct drm_device *, void *);
 
 #endif

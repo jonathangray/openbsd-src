@@ -184,3 +184,10 @@ drmm_mutex_init(struct drm_device *dev, struct rwlock *rwl)
 	rw_init(rwl, "drm_mm");
 	return 0;
 }
+
+void
+__drmm_workqueue_release(struct drm_device *dev, void *p)
+{
+	struct workqueue_struct *wq = p;
+	destroy_workqueue(wq);
+}

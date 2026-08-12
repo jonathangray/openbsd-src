@@ -56,7 +56,7 @@ hw_engine_group_alloc(struct xe_device *xe)
 	if (err)
 		return ERR_PTR(err);
 
-	init_rwsem(&group->mode_sem);
+	rw_init(&group->mode_sem, "xehwe");
 	INIT_WORK(&group->resume_work, hw_engine_group_resume_lr_jobs_func);
 	INIT_LIST_HEAD(&group->exec_queue_list);
 
