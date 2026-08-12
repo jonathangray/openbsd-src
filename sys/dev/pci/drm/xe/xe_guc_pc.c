@@ -1190,6 +1190,8 @@ static const char *power_profile_to_string(struct xe_guc_pc *pc)
 
 void xe_guc_pc_get_power_profile(struct xe_guc_pc *pc, char *profile)
 {
+	*profile = '\0';
+#ifdef notyet
 	switch (pc->power_profile) {
 	case SLPC_POWER_PROFILE_BASE:
 		sprintf(profile, "[%s]    %s\n", "base", "power_saving");
@@ -1200,6 +1202,7 @@ void xe_guc_pc_get_power_profile(struct xe_guc_pc *pc, char *profile)
 	default:
 		sprintf(profile, "invalid");
 	}
+#endif
 }
 
 int xe_guc_pc_set_power_profile(struct xe_guc_pc *pc, const char *buf)
