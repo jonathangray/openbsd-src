@@ -28,6 +28,7 @@
  * device/gt#/gtidle/idle_residency_ms - Provides residency of the idle state in ms
  * device/gt#/gtidle/idle_status - Provides current idle state
  */
+#ifdef notyet
 
 static struct xe_gt_idle *dev_to_gtidle(struct device *dev)
 {
@@ -348,8 +349,13 @@ static void gt_idle_fini(void *arg)
 	kobject_put(kobj);
 }
 
+#endif /* notyet */
+
 int xe_gt_idle_init(struct xe_gt_idle *gtidle)
 {
+	STUB();
+	return 0;
+#ifdef notyet
 	struct xe_gt *gt = gtidle_to_gt(gtidle);
 	struct xe_device *xe = gt_to_xe(gt);
 	struct kobject *kobj;
@@ -385,6 +391,7 @@ int xe_gt_idle_init(struct xe_gt_idle *gtidle)
 	xe_gt_idle_enable_pg(gt);
 
 	return devm_add_action_or_reset(xe->drm.dev, gt_idle_fini, kobj);
+#endif
 }
 
 void xe_gt_idle_enable_c6(struct xe_gt *gt)
