@@ -3,6 +3,8 @@
 #ifndef _KUNIT_TEST_BUG_H
 #define _KUNIT_TEST_BUG_H
 
+#include <sys/param.h>
+
 #define kunit_fail_current_test(fmt, ...)
 
 static inline void *
