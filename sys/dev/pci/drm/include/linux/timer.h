@@ -23,6 +23,7 @@
 #include <sys/timeout.h>
 #include <sys/kernel.h>
 #include <linux/ktime.h>
+#include <linux/debugobjects.h>
 
 #define timer_delete_sync(x)	timeout_del_barrier((x))
 #define timer_shutdown_sync(x)	timeout_del_barrier((x))
