@@ -26,6 +26,8 @@
 #include "xe_sriov.h"
 #include "xe_tile.h"
 
+#define to_pci_dev(x)	(xe->drm.pdev)
+
 /*
  * Interrupt registers for a unit are always consecutive and ordered
  * ISR, IMR, IIR, IER.
@@ -746,13 +748,16 @@ static void irq_uninstall(void *arg)
 
 int xe_irq_init(struct xe_device *xe)
 {
-	spin_lock_init(&xe->irq.lock);
+	mtx_init(&xe->irq.lock, IPL_TTY);
 
 	return xe_irq_msix_init(xe);
 }
 
 int xe_irq_install(struct xe_device *xe)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct pci_dev *pdev = to_pci_dev(xe->drm.dev);
 	unsigned int irq_flags = PCI_IRQ_MSI;
 	int nvec = 1;
@@ -783,11 +788,15 @@ int xe_irq_install(struct xe_device *xe)
 	xe_irq_postinstall(xe);
 
 	return devm_add_action_or_reset(xe->drm.dev, irq_uninstall, xe);
+#endif
 }
 
 static void xe_irq_msi_synchronize_irq(struct xe_device *xe)
 {
+	STUB();
+#ifdef notyet
 	synchronize_irq(to_pci_dev(xe->drm.dev)->irq);
+#endif
 }
 
 void xe_irq_suspend(struct xe_device *xe)
@@ -831,6 +840,9 @@ enum xe_irq_msix_static {
 
 static int xe_irq_msix_init(struct xe_device *xe)
 {
+	STUB();
+	return 0;
+#ifdef notyet
 	struct pci_dev *pdev = to_pci_dev(xe->drm.dev);
 	int nvec = pci_msix_vec_count(pdev);
 
@@ -845,6 +857,7 @@ static int xe_irq_msix_init(struct xe_device *xe)
 	xe->irq.msix.nvec = nvec;
 	xa_init_flags(&xe->irq.msix.indexes, XA_FLAGS_ALLOC);
 	return 0;
+#endif
 }
 
 static irqreturn_t xe_irq_msix_default_hwe_handler(int irq, void *arg)
@@ -880,6 +893,9 @@ static irqreturn_t xe_irq_msix_default_hwe_handler(int irq, void *arg)
 static int xe_irq_msix_alloc_vector(struct xe_device *xe, void *irq_buf,
 				    bool dynamic_msix, u16 *msix)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct xa_limit limit;
 	int ret;
 	u32 id;
@@ -894,6 +910,7 @@ static int xe_irq_msix_alloc_vector(struct xe_device *xe, void *irq_buf,
 		*msix = id;
 
 	return 0;
+#endif
 }
 
 static void xe_irq_msix_release_vector(struct xe_device *xe, u16 msix)
@@ -991,10 +1008,13 @@ void xe_irq_msix_free(struct xe_device *xe)
 
 void xe_irq_msix_synchronize_irq(struct xe_device *xe)
 {
+	STUB();
+#ifdef notyet
 	struct pci_dev *pdev = to_pci_dev(xe->drm.dev);
 	unsigned long msix;
 	u32 *dummy;
 
 	xa_for_each(&xe->irq.msix.indexes, msix, dummy)
 		synchronize_irq(pci_irq_vector(pdev, msix));
+#endif
 }
