@@ -62,6 +62,7 @@
 #define atomic_andnot(bits, p)		atomic_clearbits_int(p,bits)
 #define atomic_fetch_inc(p)		__sync_fetch_and_add(p, 1)
 #define atomic_fetch_xor(n, p)		__sync_fetch_and_xor(p, n)
+#define atomic_fetch_or(n, p)		__sync_fetch_and_or(p, n)
 
 #define try_cmpxchg(p, op, n)						\
 ({									\
