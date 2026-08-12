@@ -26,6 +26,8 @@
 
 #include "generated/xe_device_wa_oob.h"
 
+#define to_pci_dev(x)	(xe->drm.pdev)
+
 static void tiles_fini(void *arg)
 {
 	struct xe_device *xe = arg;
@@ -85,7 +87,10 @@ static void mmio_fini(void *arg)
 	struct xe_device *xe = arg;
 	struct xe_tile *root_tile = xe_device_get_root_tile(xe);
 
+	STUB();
+#ifdef notyet
 	pci_iounmap(to_pci_dev(xe->drm.dev), xe->mmio.regs);
+#endif
 	xe->mmio.regs = NULL;
 	root_tile->mmio.regs = NULL;
 }
@@ -100,12 +105,16 @@ int xe_mmio_probe_early(struct xe_device *xe)
 	 * The first 16MB of the BAR, belong to the root tile, and include:
 	 * registers (0-4MB), reserved space (4MB-8MB) and GGTT (8MB-16MB).
 	 */
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	xe->mmio.size = pci_resource_len(pdev, GTTMMADR_BAR);
 	xe->mmio.regs = pci_iomap(pdev, GTTMMADR_BAR, 0);
 	if (!xe->mmio.regs) {
 		drm_err(&xe->drm, "failed to map registers\n");
 		return -EIO;
 	}
+#endif
 
 	/* Setup first tile; other tiles (if present) will be setup later. */
 	xe_mmio_init(&root_tile->mmio, root_tile, xe->mmio.regs, SZ_4M);
