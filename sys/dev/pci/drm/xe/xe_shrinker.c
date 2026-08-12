@@ -140,7 +140,11 @@ xe_shrinker_count(struct shrinker *shrink, struct shrink_control *sc)
 {
 	struct xe_shrinker *shrinker = to_xe_shrinker(shrink);
 	unsigned long num_pages;
+#ifdef __linux__
 	bool can_backup = !!(sc->gfp_mask & __GFP_FS);
+#else
+	bool can_backup = true;
+#endif
 
 	num_pages = ttm_backup_bytes_avail() >> PAGE_SHIFT;
 	read_lock(&shrinker->lock);
@@ -209,11 +213,19 @@ static unsigned long xe_shrinker_scan(struct shrinker *shrink, struct shrink_con
 	struct xe_bo_shrink_flags shrink_flags = {
 		.purge = true,
 		/* Don't request writeback without __GFP_IO. */
+#ifdef __linux__
 		.writeback = !ctx.no_wait_gpu && (sc->gfp_mask & __GFP_IO),
+#else
+		.writeback = !ctx.no_wait_gpu,
+#endif
 	};
 	bool runtime_pm;
 	bool purgeable;
+#ifdef __linux__
 	bool can_backup = !!(sc->gfp_mask & __GFP_FS);
+#else
+	bool can_backup = true;
+#endif
 	s64 lret;
 
 	nr_to_scan = sc->nr_to_scan;
@@ -295,7 +307,7 @@ int xe_shrinker_create(struct xe_device *xe)
 
 	INIT_WORK(&shrinker->pm_worker, xe_shrinker_pm);
 	shrinker->xe = xe;
-	rwlock_init(&shrinker->lock);
+	mtx_init(&shrinker->lock, IPL_NONE);
 	shrinker->shrink->count_objects = xe_shrinker_count;
 	shrinker->shrink->scan_objects = xe_shrinker_scan;
 	shrinker->shrink->private_data = shrinker;
