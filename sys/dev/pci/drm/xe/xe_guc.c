@@ -87,7 +87,7 @@ static u32 guc_ctl_feature_flags(struct xe_guc *guc)
 	if (!xe->info.skip_guc_pc)
 		flags |= GUC_CTL_ENABLE_SLPC;
 
-	if (xe_configfs_get_psmi_enabled(to_pci_dev(xe->drm.dev)))
+	if (xe_configfs_get_psmi_enabled(xe->drm.pdev))
 		flags |= GUC_CTL_ENABLE_PSMI_LOGGING;
 
 	return flags;
