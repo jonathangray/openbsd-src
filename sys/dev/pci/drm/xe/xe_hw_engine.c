@@ -808,7 +808,7 @@ static void check_gsc_availability(struct xe_gt *gt)
 static void check_sw_disable(struct xe_gt *gt)
 {
 	struct xe_device *xe = gt_to_xe(gt);
-	u64 sw_allowed = xe_configfs_get_engines_allowed(to_pci_dev(xe->drm.dev));
+	u64 sw_allowed = xe_configfs_get_engines_allowed(xe->drm.pdev);
 	enum xe_hw_engine_id id;
 
 	for (id = 0; id < XE_NUM_HW_ENGINES; ++id) {
