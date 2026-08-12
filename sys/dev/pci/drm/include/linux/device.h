@@ -47,6 +47,7 @@ void	dev_set_drvdata(struct device *, void *);
 #define devm_kfree(dev, p)			kfree(p)
 
 /* XXX run callback on detach/shutdown */
+#define devm_add_action(x, y, z)		0
 #define devm_add_action_or_reset(x, y, z)	0
 #define devm_remove_action(x, y, z)
 

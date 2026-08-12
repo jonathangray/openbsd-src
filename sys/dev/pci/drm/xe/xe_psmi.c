@@ -33,7 +33,7 @@
 
 static bool psmi_enabled(struct xe_device *xe)
 {
-	return xe_configfs_get_psmi_enabled(to_pci_dev(xe->drm.dev));
+	return xe_configfs_get_psmi_enabled(xe->drm.pdev);
 }
 
 static void psmi_free_object(struct xe_bo *bo)
