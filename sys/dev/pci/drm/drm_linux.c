@@ -3480,6 +3480,13 @@ dma_map_resource(struct device *dev, phys_addr_t phys_addr, size_t size,
 	return map->dm_segs[0].ds_addr;
 }
 
+void
+dma_unmap_resource(struct device *dev, dma_addr_t addr, size_t size,
+    enum dma_data_direction dir, u_long attr)
+{
+	STUB();
+}
+
 #ifdef BUS_DMA_FIXED
 
 #include <linux/iommu.h>
