@@ -12,6 +12,8 @@
 #include "xe_hw_engine_class_sysfs.h"
 #include "xe_pm.h"
 
+#ifdef notyet
+
 #define MAX_ENGINE_CLASS_NAME_LEN    16
 static int xe_add_hw_engine_class_defaults(struct xe_device *xe,
 					   struct kobject *parent);
@@ -615,6 +617,8 @@ static void hw_engine_class_sysfs_fini(void *arg)
 	kobject_put(kobj);
 }
 
+#endif /* notyet */
+
 /**
  * xe_hw_engine_class_sysfs_init - Init HW engine classes on GT.
  * @gt: Xe GT.
@@ -626,6 +630,9 @@ static void hw_engine_class_sysfs_fini(void *arg)
  */
 int xe_hw_engine_class_sysfs_init(struct xe_gt *gt)
 {
+	STUB();
+	return 0;
+#ifdef notyet
 	struct xe_device *xe = gt_to_xe(gt);
 	struct xe_hw_engine *hwe;
 	enum xe_hw_engine_id id;
@@ -682,4 +689,5 @@ int xe_hw_engine_class_sysfs_init(struct xe_gt *gt)
 err_object:
 	kobject_put(kobj);
 	return err;
+#endif
 }
