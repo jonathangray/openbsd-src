@@ -109,6 +109,8 @@ gen_l3_mask_from_pattern(struct xe_device *xe, xe_l3_bank_mask_t dst,
 			 xe_l3_bank_mask_t pattern, int patternbits,
 			 unsigned long mask)
 {
+	STUB();
+#ifdef notyet
 	unsigned long bit;
 
 	xe_assert(xe, find_last_bit(pattern, XE_MAX_L3_BANK_MASK_BITS) < patternbits ||
@@ -121,6 +123,7 @@ gen_l3_mask_from_pattern(struct xe_device *xe, xe_l3_bank_mask_t dst,
 				  XE_MAX_L3_BANK_MASK_BITS);
 		bitmap_or(dst, dst, shifted_pattern, XE_MAX_L3_BANK_MASK_BITS);
 	}
+#endif
 }
 
 bool xe_gt_topology_report_l3(struct xe_gt *gt)
@@ -141,6 +144,8 @@ bool xe_gt_topology_report_l3(struct xe_gt *gt)
 static void
 load_l3_bank_mask(struct xe_gt *gt, xe_l3_bank_mask_t l3_bank_mask)
 {
+	STUB();
+#ifdef notyet
 	struct xe_device *xe = gt_to_xe(gt);
 	struct xe_mmio *mmio = &gt->mmio;
 	u32 fuse3 = xe_mmio_read32(mmio, MIRROR_FUSE3);
@@ -199,6 +204,7 @@ load_l3_bank_mask(struct xe_gt *gt, xe_l3_bank_mask_t l3_bank_mask)
 
 		bitmap_from_arr32(l3_bank_mask, &mask, 32);
 	}
+#endif
 }
 
 static void
@@ -339,6 +345,9 @@ bool xe_gt_has_compute_dss(struct xe_gt *gt, unsigned int dss)
 
 bool xe_gt_has_discontiguous_dss_groups(const struct xe_gt *gt)
 {
+	STUB();
+	return false;
+#ifdef notyet
 	unsigned int xecore;
 	int last_group = -1;
 	u16 group, instance;
@@ -351,4 +360,5 @@ bool xe_gt_has_discontiguous_dss_groups(const struct xe_gt *gt)
 		}
 	}
 	return false;
+#endif
 }
