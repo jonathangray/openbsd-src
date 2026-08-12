@@ -401,7 +401,7 @@ int xe_pxp_init(struct xe_device *xe)
 	}
 
 	INIT_LIST_HEAD(&pxp->queues.list);
-	spin_lock_init(&pxp->queues.lock);
+	mtx_init(&pxp->queues.lock, IPL_TTY);
 	INIT_WORK(&pxp->irq.work, pxp_irq_work);
 	pxp->xe = xe;
 	pxp->gt = gt;
@@ -419,7 +419,7 @@ int xe_pxp_init(struct xe_device *xe)
 	complete_all(&pxp->termination);
 	complete_all(&pxp->activation);
 
-	mutex_init(&pxp->mutex);
+	rw_init(&pxp->mutex, "pxpm");
 
 	pxp->irq.wq = alloc_ordered_workqueue("pxp-wq", 0);
 	if (!pxp->irq.wq) {

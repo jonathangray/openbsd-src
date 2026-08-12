@@ -162,4 +162,13 @@ try_wait_for_completion(struct completion *x)
 	return true;
 }
 
+static inline bool
+completion_done(struct completion *x)
+{
+	bool r;
+	mtx_enter(&x->lock);
+	r = x->done != 0;
+	mtx_leave(&x->lock);
+	return r;
+}
 #endif
