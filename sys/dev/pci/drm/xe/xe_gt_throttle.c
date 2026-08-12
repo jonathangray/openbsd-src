@@ -29,6 +29,7 @@
  * device/gt#/freq0/throttle/reason_vr_thermalert - Frequency throttle due to VR THERMALERT
  * device/gt#/freq0/throttle/reason_vr_tdc -  Frequency throttle due to VR TDC
  */
+#ifdef notyet
 
 static struct xe_gt *
 dev_to_gt(struct device *dev)
@@ -238,8 +239,13 @@ static void gt_throttle_sysfs_fini(void *arg)
 	sysfs_remove_group(gt->freq, &throttle_group_attrs);
 }
 
+#endif /* notyet */
+
 int xe_gt_throttle_init(struct xe_gt *gt)
 {
+	STUB();
+	return 0;
+#ifdef notyet
 	struct xe_device *xe = gt_to_xe(gt);
 	int err;
 
@@ -248,4 +254,5 @@ int xe_gt_throttle_init(struct xe_gt *gt)
 		return err;
 
 	return devm_add_action_or_reset(xe->drm.dev, gt_throttle_sysfs_fini, gt);
+#endif
 }
