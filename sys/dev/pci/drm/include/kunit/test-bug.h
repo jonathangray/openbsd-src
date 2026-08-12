@@ -5,4 +5,10 @@
 
 #define kunit_fail_current_test(fmt, ...)
 
+static inline void *
+kunit_get_current_test(void)
+{
+	return NULL;
+}
+
 #endif

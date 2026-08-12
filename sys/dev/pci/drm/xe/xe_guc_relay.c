@@ -63,7 +63,7 @@ static struct xe_device *relay_to_xe(struct xe_guc_relay *relay)
 static int relay_get_totalvfs(struct xe_guc_relay *relay)
 {
 	struct xe_device *xe = relay_to_xe(relay);
-	struct pci_dev *pdev = to_pci_dev(xe->drm.dev);
+	struct pci_dev *pdev = xe->drm.pdev;
 
 	KUNIT_STATIC_STUB_REDIRECT(relay_get_totalvfs, relay);
 	return IS_SRIOV_VF(xe) ? 0 : pci_sriov_get_totalvfs(pdev);
@@ -71,7 +71,11 @@ static int relay_get_totalvfs(struct xe_guc_relay *relay)
 
 static bool relay_is_ready(struct xe_guc_relay *relay)
 {
+	STUB();
+	return false;
+#ifdef notyet
 	return mempool_initialized(&relay->pool);
+#endif
 }
 
 static u32 relay_get_next_rid(struct xe_guc_relay *relay)
@@ -209,6 +213,9 @@ static struct relay_transaction *
 __relay_get_transaction(struct xe_guc_relay *relay, bool incoming, u32 remote, u32 rid,
 			const u32 *action, u32 action_len, u32 *resp, u32 resp_size)
 {
+	STUB();
+	return ERR_PTR(-ENOSYS);
+#ifdef notyet
 	struct relay_transaction *txn;
 
 	relay_assert(relay, action_len >= GUC_RELAY_MSG_MIN_LEN);
@@ -251,6 +258,7 @@ __relay_get_transaction(struct xe_guc_relay *relay, bool incoming, u32 remote, u
 	init_completion(&txn->done);
 
 	return txn;
+#endif
 }
 
 static struct relay_transaction *
@@ -276,7 +284,10 @@ static void relay_release_transaction(struct xe_guc_relay *relay, struct relay_t
 	txn->offset = 0;
 	txn->response = NULL;
 	txn->reply = -ESTALE;
+	STUB();
+#ifdef notyet
 	mempool_free(txn, &relay->pool);
+#endif
 }
 
 static int relay_send_transaction(struct xe_guc_relay *relay, struct relay_transaction *txn)
@@ -318,7 +329,10 @@ static void __fini_relay(struct drm_device *drm, void *arg)
 {
 	struct xe_guc_relay *relay = arg;
 
+	STUB();
+#ifdef notyet
 	mempool_exit(&relay->pool);
+#endif
 }
 
 /**
@@ -341,6 +355,9 @@ int xe_guc_relay_init(struct xe_guc_relay *relay)
 	if (!IS_SRIOV(xe))
 		return 0;
 
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	spin_lock_init(&relay->lock);
 	INIT_WORK(&relay->worker, relays_worker_fn);
 	INIT_LIST_HEAD(&relay->pending_relays);
@@ -355,6 +372,7 @@ int xe_guc_relay_init(struct xe_guc_relay *relay)
 	relay_debug(relay, "using mempool with %d elements\n", relay->pool.min_nr);
 
 	return drmm_add_action_or_reset(&xe->drm, __fini_relay, relay);
+#endif
 }
 ALLOW_ERROR_INJECTION(xe_guc_relay_init, ERRNO); /* See xe_pci_probe() */
 
@@ -393,8 +411,10 @@ static u32 prepare_error_reply(u32 *msg, u32 error, u32 hint)
 		 FIELD_PREP(GUC_HXG_FAILURE_MSG_0_HINT, hint) |
 		 FIELD_PREP(GUC_HXG_FAILURE_MSG_0_ERROR, error);
 
+#ifdef notyet
 	XE_WARN_ON(!FIELD_FIT(GUC_HXG_FAILURE_MSG_0_ERROR, error));
 	XE_WARN_ON(!FIELD_FIT(GUC_HXG_FAILURE_MSG_0_HINT, hint));
+#endif
 
 	return GUC_HXG_FAILURE_MSG_LEN;
 }
