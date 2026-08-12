@@ -470,7 +470,7 @@ int xe_migrate_init(struct xe_migrate *m)
 		goto err_out;
 	}
 
-	mutex_init(&m->job_mutex);
+	rw_init(&m->job_mutex, "xemig");
 	fs_reclaim_acquire(GFP_KERNEL);
 	might_lock(&m->job_mutex);
 	fs_reclaim_release(GFP_KERNEL);
@@ -2085,7 +2085,7 @@ static struct drm_pagemap_addr *xe_migrate_dma_map(struct xe_device *xe,
 
 	for (i = 0; i < npages; ++i) {
 		dma_addr_t addr;
-		struct page *page;
+		struct vm_page *page;
 		enum dma_data_direction dir = write ? DMA_TO_DEVICE :
 						      DMA_FROM_DEVICE;
 

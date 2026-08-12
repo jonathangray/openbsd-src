@@ -120,10 +120,12 @@ struct drm_pagemap_ops {
 	 *
 	 * Return: 0 if successful. Negative error code on error.
 	 */
+#ifdef notyet
 	int (*populate_mm)(struct drm_pagemap *dpagemap,
 			   unsigned long start, unsigned long end,
 			   struct mm_struct *mm,
 			   unsigned long timeslice_ms);
+#endif
 };
 
 /**
