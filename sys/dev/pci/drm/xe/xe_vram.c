@@ -26,12 +26,16 @@
 
 #define BAR_SIZE_SHIFT 20
 
+#define to_pci_dev(x)	(xe->drm.pdev)
+
 /*
  * Release all the BARs that could influence/block LMEMBAR resizing, i.e.
  * assigned IORESOURCE_MEM_64 BARs
  */
 static void release_bars(struct pci_dev *pdev)
 {
+	STUB();
+#ifdef notyet
 	struct resource *res;
 	int i;
 
@@ -46,10 +50,13 @@ static void release_bars(struct pci_dev *pdev)
 
 		pci_release_resource(pdev, i);
 	}
+#endif
 }
 
 static void resize_bar(struct xe_device *xe, int resno, resource_size_t size)
 {
+	STUB();
+#ifdef notyet
 	struct pci_dev *pdev = to_pci_dev(xe->drm.dev);
 	int bar_size = pci_rebar_bytes_to_size(size);
 	int ret;
@@ -64,6 +71,7 @@ static void resize_bar(struct xe_device *xe, int resno, resource_size_t size)
 	}
 
 	drm_info(&xe->drm, "BAR%d resized to %dM\n", resno, 1 << bar_size);
+#endif
 }
 
 /*
@@ -72,6 +80,8 @@ static void resize_bar(struct xe_device *xe, int resno, resource_size_t size)
  */
 void xe_vram_resize_bar(struct xe_device *xe)
 {
+	STUB();
+#ifdef notyet
 	int force_vram_bar_size = xe_modparam.force_vram_bar_size;
 	struct pci_dev *pdev = to_pci_dev(xe->drm.dev);
 	struct pci_bus *root = pdev->bus;
@@ -143,15 +153,19 @@ void xe_vram_resize_bar(struct xe_device *xe)
 
 	pci_assign_unassigned_bus_resources(pdev->bus);
 	pci_write_config_dword(pdev, PCI_COMMAND, pci_cmd);
+#endif
 }
 
 static bool resource_is_valid(struct pci_dev *pdev, int bar)
 {
+	STUB();
+#ifdef notyet
 	if (!pci_resource_flags(pdev, bar))
 		return false;
 
 	if (pci_resource_flags(pdev, bar) & IORESOURCE_UNSET)
 		return false;
+#endif
 
 	if (!pci_resource_len(pdev, bar))
 		return false;
@@ -161,6 +175,9 @@ static bool resource_is_valid(struct pci_dev *pdev, int bar)
 
 static int determine_lmem_bar_size(struct xe_device *xe, struct xe_vram_region *lmem_bar)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct pci_dev *pdev = to_pci_dev(xe->drm.dev);
 
 	if (!resource_is_valid(pdev, LMEM_BAR)) {
@@ -180,6 +197,7 @@ static int determine_lmem_bar_size(struct xe_device *xe, struct xe_vram_region *
 	lmem_bar->mapping = devm_ioremap_wc(&pdev->dev, lmem_bar->io_start, lmem_bar->io_size);
 
 	return 0;
+#endif
 }
 
 static inline u64 get_flat_ccs_offset(struct xe_gt *gt, u64 tile_size)
