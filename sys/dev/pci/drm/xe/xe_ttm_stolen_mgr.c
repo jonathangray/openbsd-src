@@ -12,6 +12,8 @@
 
 #include <generated/xe_wa_oob.h>
 
+#define to_pci_dev(x)	(xe->drm.pdev)
+
 #include "regs/xe_bars.h"
 #include "regs/xe_gt_regs.h"
 #include "regs/xe_regs.h"
@@ -254,7 +256,14 @@ int xe_ttm_stolen_mgr_init(struct xe_device *xe)
 		    stolen_size);
 
 	if (io_size)
+#ifdef notyet
 		mgr->mapping = devm_ioremap_wc(&pdev->dev, mgr->io_base, io_size);
+#else
+		{
+			STUB();
+			mgr->mapping = NULL;
+		}
+#endif
 
 	return 0;
 }
