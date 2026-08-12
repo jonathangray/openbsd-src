@@ -114,6 +114,9 @@ done:
 static int dbm_reserve_chunk_locked(struct xe_guc_db_mgr *dbm,
 				    unsigned int count, unsigned int spare)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	unsigned int used;
 	int index;
 
@@ -138,6 +141,7 @@ static int dbm_reserve_chunk_locked(struct xe_guc_db_mgr *dbm,
 	bitmap_set(dbm->bitmap, index, count);
 
 	return index;
+#endif
 }
 
 static void dbm_release_chunk_locked(struct xe_guc_db_mgr *dbm,
@@ -224,6 +228,8 @@ void xe_guc_db_mgr_release_range(struct xe_guc_db_mgr *dbm,
 
 static void dbm_print_locked(struct xe_guc_db_mgr *dbm, struct drm_printer *p, int indent)
 {
+	STUB();
+#ifdef notyet
 	unsigned int rs, re;
 	unsigned int total;
 
@@ -246,6 +252,7 @@ static void dbm_print_locked(struct xe_guc_db_mgr *dbm, struct drm_printer *p, i
 		total += re - rs;
 	}
 	drm_printf_indent(p, indent, "reserved total: %u\n", total);
+#endif
 }
 
 /**
