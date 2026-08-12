@@ -19,6 +19,10 @@ struct xe_vm;
 #define SYNC_PARSE_FLAG_LR_MODE			BIT(1)
 #define SYNC_PARSE_FLAG_DISALLOW_USER_FENCE	BIT(2)
 
+#ifndef __user
+#define __user
+#endif
+
 int xe_sync_entry_parse(struct xe_device *xe, struct xe_file *xef,
 			struct xe_sync_entry *sync,
 			struct drm_xe_sync __user *sync_user,

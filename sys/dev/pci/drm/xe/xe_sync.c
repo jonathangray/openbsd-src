@@ -35,7 +35,10 @@ static void user_fence_destroy(struct kref *kref)
 	struct xe_user_fence *ufence = container_of(kref, struct xe_user_fence,
 						 refcount);
 
+	STUB();
+#ifdef notyet
 	mmdrop(ufence->mm);
+#endif
 	kfree(ufence);
 }
 
@@ -67,14 +70,19 @@ static struct xe_user_fence *user_fence_create(struct xe_device *xe, u64 addr,
 	kref_init(&ufence->refcount);
 	ufence->addr = ptr;
 	ufence->value = value;
+	STUB();
+#ifdef notyet
 	ufence->mm = current->mm;
 	mmgrab(ufence->mm);
+#endif
 
 	return ufence;
 }
 
 static void user_fence_worker(struct work_struct *w)
 {
+	STUB();
+#ifdef notyet
 	struct xe_user_fence *ufence = container_of(w, struct xe_user_fence, worker);
 
 	WRITE_ONCE(ufence->signalled, 1);
@@ -94,6 +102,7 @@ static void user_fence_worker(struct work_struct *w)
 	 */
 	wake_up_all(&ufence->xe->ufence_wq);
 	user_fence_put(ufence);
+#endif
 }
 
 static void kick_ufence(struct xe_user_fence *ufence, struct dma_fence *fence)
