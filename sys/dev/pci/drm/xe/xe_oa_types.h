@@ -218,7 +218,11 @@ struct xe_oa_stream {
 	struct llist_head oa_config_bos;
 
 	/** @poll_check_timer: Timer to periodically check for data in the OA buffer */
+#ifdef __linux__
 	struct hrtimer poll_check_timer;
+#else
+	struct timeout poll_check_timer;
+#endif
 
 	/** @poll_wq: Wait queue for waiting for OA data to be available */
 	wait_queue_head_t poll_wq;

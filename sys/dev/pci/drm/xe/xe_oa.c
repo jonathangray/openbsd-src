@@ -299,15 +299,14 @@ static bool xe_oa_buffer_check_unlocked(struct xe_oa_stream *stream)
 	return stream->pollin;
 }
 
-static enum hrtimer_restart xe_oa_poll_check_timer_cb(struct hrtimer *hrtimer)
+static enum hrtimer_restart xe_oa_poll_check_timer_cb(void *arg)
 {
-	struct xe_oa_stream *stream =
-		container_of(hrtimer, typeof(*stream), poll_check_timer);
+	struct xe_oa_stream *stream = arg;
 
 	if (xe_oa_buffer_check_unlocked(stream))
 		wake_up(&stream->poll_wq);
 
-	hrtimer_forward_now(hrtimer, ns_to_ktime(stream->poll_period_ns));
+	hrtimer_forward_now(&stream->poll_check_timer, ns_to_ktime(stream->poll_period_ns));
 
 	return HRTIMER_RESTART;
 }
@@ -536,6 +535,8 @@ static int __xe_oa_read(struct xe_oa_stream *stream, char __user *buf,
 
 	return xe_oa_append_reports(stream, buf, count, offset);
 }
+
+#ifdef notyet
 
 static ssize_t xe_oa_read(struct file *file, char __user *buf,
 			  size_t count, loff_t *ppos)
@@ -2771,6 +2772,8 @@ static void xe_oa_init_supported_formats(struct xe_oa *oa)
 	}
 }
 
+#endif /* notyet */
+
 static int destroy_config(int id, void *p, void *data)
 {
 	xe_oa_config_put(p);
@@ -2800,6 +2803,9 @@ static void xe_oa_fini(void *arg)
  */
 int xe_oa_init(struct xe_device *xe)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct xe_oa *oa = &xe->oa;
 	int ret;
 
@@ -2829,4 +2835,5 @@ int xe_oa_init(struct xe_device *xe)
 exit:
 	oa->xe = NULL;
 	return ret;
+#endif
 }
