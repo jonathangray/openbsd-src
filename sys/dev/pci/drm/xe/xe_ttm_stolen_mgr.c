@@ -204,8 +204,13 @@ static u64 detect_stolen(struct xe_device *xe, struct xe_ttm_stolen_mgr *mgr)
 	mgr->io_base = pci_resource_start(to_pci_dev(xe->drm.dev), 2);
 
 	/* Stolen memory is x86 only */
+#ifdef notyet
 	mgr->stolen_base = intel_graphics_stolen_res.start;
 	return resource_size(&intel_graphics_stolen_res);
+#else
+	mgr->stolen_base = 0;
+	return 0;
+#endif
 #else
 	return 0;
 #endif
