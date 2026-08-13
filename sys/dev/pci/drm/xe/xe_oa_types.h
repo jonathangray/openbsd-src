@@ -118,7 +118,7 @@ struct xe_oa_unit {
  */
 struct xe_oa_gt {
 	/** @gt_lock: lock protecting create/destroy OA streams */
-	struct mutex gt_lock;
+	struct rwlock gt_lock;
 
 	/** @num_oa_units: number of oa units for each gt */
 	u32 num_oa_units;
@@ -141,7 +141,7 @@ struct xe_oa {
 	struct kobject *metrics_kobj;
 
 	/** @metrics_lock: lock protecting add/remove configs */
-	struct mutex metrics_lock;
+	struct rwlock metrics_lock;
 
 	/** @metrics_idr: List of dynamic configurations (struct xe_oa_config) */
 	struct idr metrics_idr;

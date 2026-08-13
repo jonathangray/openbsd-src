@@ -1912,6 +1912,8 @@ exit:
 	return ret;
 }
 
+#endif /* notyet */
+
 /**
  * xe_oa_timestamp_frequency - Return OA timestamp frequency
  * @gt: @xe_gt
@@ -1970,6 +1972,8 @@ u16 xe_oa_unit_id(struct xe_hw_engine *hwe)
 		hwe->oa_unit->oa_unit_id : U16_MAX;
 }
 
+#ifdef notyet
+
 /* A hwe must be assigned to stream/oa_unit for batch submissions */
 static int xe_oa_assign_hwe(struct xe_oa *oa, struct xe_oa_open_param *param)
 {
@@ -2015,6 +2019,8 @@ out:
 	return ret;
 }
 
+#endif /* notyet */
+
 /**
  * xe_oa_stream_open_ioctl - Opens an OA stream
  * @dev: @drm_device
@@ -2027,6 +2033,9 @@ out:
  */
 int xe_oa_stream_open_ioctl(struct drm_device *dev, u64 data, struct drm_file *file)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct xe_device *xe = to_xe_device(dev);
 	struct xe_oa *oa = &xe->oa;
 	struct xe_file *xef = to_xe_file(file);
@@ -2135,7 +2144,10 @@ err_exec_q:
 	if (param.exec_q)
 		xe_exec_queue_put(param.exec_q);
 	return ret;
+#endif
 }
+
+#ifdef notyet
 
 static bool xe_oa_is_valid_flex_addr(struct xe_oa *oa, u32 addr)
 {
@@ -2328,6 +2340,8 @@ static int create_dynamic_oa_sysfs_entry(struct xe_oa *oa,
 	return sysfs_create_group(oa->metrics_kobj, &oa_config->sysfs_metric);
 }
 
+#endif /* notyet */
+
 /**
  * xe_oa_add_config_ioctl - Adds one OA config
  * @dev: @drm_device
@@ -2340,6 +2354,9 @@ static int create_dynamic_oa_sysfs_entry(struct xe_oa *oa,
  */
 int xe_oa_add_config_ioctl(struct drm_device *dev, u64 data, struct drm_file *file)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct xe_device *xe = to_xe_device(dev);
 	struct xe_oa *oa = &xe->oa;
 	struct drm_xe_oa_config param;
@@ -2434,6 +2451,7 @@ reg_err:
 	xe_oa_config_put(oa_config);
 	drm_dbg(&oa->xe->drm, "Failed to add new OA config\n");
 	return err;
+#endif
 }
 
 /**
@@ -2512,6 +2530,9 @@ static void xe_oa_unregister(void *arg)
  */
 int xe_oa_register(struct xe_device *xe)
 {
+	STUB();
+	return 0;
+#ifdef notyet
 	struct xe_oa *oa = &xe->oa;
 
 	if (!oa->xe)
@@ -2523,7 +2544,10 @@ int xe_oa_register(struct xe_device *xe)
 		return -ENOMEM;
 
 	return devm_add_action_or_reset(xe->drm.dev, xe_oa_unregister, oa);
+#endif
 }
+
+#ifdef notyet
 
 static u32 num_oa_units_per_gt(struct xe_gt *gt)
 {
