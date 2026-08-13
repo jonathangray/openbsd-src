@@ -33,6 +33,17 @@
 #define TEST_VM_OPS_ERROR
 #endif
 
+#include <dev/ic/mc6845reg.h>
+#include <dev/ic/pcdisplayvar.h>
+#include <dev/ic/vgareg.h>
+#include <dev/ic/vgavar.h>
+
+#include <sys/task.h>
+#include <dev/pci/vga_pcivar.h>
+#include <dev/wscons/wsconsio.h>
+#include <dev/wscons/wsdisplayvar.h>
+#include <dev/rasops/rasops.h>
+
 struct dram_info;
 struct intel_display;
 struct intel_dg_nvm_dev;
@@ -232,7 +243,37 @@ struct xe_tile {
 struct xe_device {
 #ifdef __OpenBSD__
 	struct device sc_dev;
+	bus_dma_tag_t dmat;
+	bus_space_tag_t iot;
+	bus_space_tag_t bst;
+	bus_space_handle_t opregion_ioh;
+	bus_space_handle_t opregion_rvda_ioh;
+	bus_size_t opregion_rvda_size;
+
+	struct pci_attach_args *pa;
+	pci_chipset_tag_t pc;
+	pcitag_t tag;
+	struct extent *memex;
+	pci_intr_handle_t ih;
+	irqreturn_t(*irq_handler) (int, void *);
 	void *irqh;
+
+	struct vga_pci_bar bar;
+	struct vga_pci_bar *vga_regs;
+
+	const struct pci_device_id *id;
+
+	int console;
+	int primary;
+	int nscreens;
+	void (*switchcb)(void *, int, int);
+	void *switchcbarg;
+	void *switchcookie;
+	struct task switchtask;
+	struct rasops_info ro;
+
+	struct task burner_task;
+	int burner_fblank;
 #endif
 	/** @drm: drm device */
 	struct drm_device drm;
