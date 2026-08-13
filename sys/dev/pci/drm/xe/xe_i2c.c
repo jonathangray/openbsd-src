@@ -44,6 +44,8 @@
  * controller.
  */
 
+#ifdef notyet
+
 static const char adapter_name[] = "i2c_designware";
 
 static const struct property_entry xe_i2c_adapter_properties[] = {
@@ -281,6 +283,8 @@ static void xe_i2c_remove(void *data)
 	xe_i2c_remove_irq(i2c);
 }
 
+#endif /* notyet */
+
 /**
  * xe_i2c_probe: Probe the I2C host adapter and the I2C clients attached to it
  * @xe: xe device instance
@@ -291,6 +295,9 @@ static void xe_i2c_remove(void *data)
  */
 int xe_i2c_probe(struct xe_device *xe)
 {
+	STUB();
+	return 0;
+#ifdef notyet
 	struct device *drm_dev = xe->drm.dev;
 	struct xe_i2c_endpoint ep;
 	struct regmap *regmap;
@@ -346,4 +353,5 @@ err_unregister_notifier:
 	bus_unregister_notifier(&i2c_bus_type, &i2c->bus_notifier);
 
 	return ret;
+#endif
 }

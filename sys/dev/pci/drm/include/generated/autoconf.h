@@ -8,6 +8,7 @@
 #define CONFIG_DRM_CLIENT			1
 #define CONFIG_DRM_CLIENT_SETUP			1
 #define CONFIG_DRM_CLIENT_DEFAULT		"fbdev"
+#define CONFIG_I2C				1
 
 #ifdef notyet
 /* causes Intel GuC init to fail with large fbs */
