@@ -380,6 +380,7 @@ static const struct pci_device_id pciidlist[] = {
 };
 MODULE_DEVICE_TABLE(pci, pciidlist);
 
+#ifdef __linux__
 /* is device_id present in comma separated list of ids */
 static bool device_id_in_list(u16 device_id, const char *devices, bool negative)
 {
@@ -428,6 +429,8 @@ static bool id_blocked(u16 device_id)
 {
 	return device_id_in_list(device_id, xe_modparam.force_probe, true);
 }
+
+#endif /* __linux__ */
 
 static const struct xe_subplatform_desc *
 find_subplatform(const struct xe_device *xe, const struct xe_device_desc *desc)
@@ -801,6 +804,7 @@ static void xe_pci_remove(struct pci_dev *pdev)
 	xe_pm_fini(xe);
 }
 
+#ifdef __linux__
 /*
  * Probe the PCI device, initialize various parts of the driver.
  *
@@ -1109,3 +1113,4 @@ void xe_unregister_pci_driver(void)
 #if IS_ENABLED(CONFIG_DRM_XE_KUNIT_TEST)
 #include "tests/xe_pci.c"
 #endif
+#endif /* __linux__ */
