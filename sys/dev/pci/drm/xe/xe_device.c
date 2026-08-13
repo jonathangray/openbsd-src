@@ -77,6 +77,9 @@
 
 static int xe_file_open(struct drm_device *dev, struct drm_file *file)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct xe_device *xe = to_xe_device(dev);
 	struct xe_drm_client *client;
 	struct xe_file *xef;
@@ -97,10 +100,10 @@ static int xe_file_open(struct drm_device *dev, struct drm_file *file)
 	xef->client = client;
 	xef->xe = xe;
 
-	mutex_init(&xef->vm.lock);
+	rw_init(&xef->vm.lock, "xefvm");
 	xa_init_flags(&xef->vm.xa, XA_FLAGS_ALLOC1);
 
-	mutex_init(&xef->exec_queue.lock);
+	rw_init(&xef->exec_queue.lock, "xefeq");
 	xa_init_flags(&xef->exec_queue.xa, XA_FLAGS_ALLOC1);
 
 	file->driver_priv = xef;
@@ -114,6 +117,7 @@ static int xe_file_open(struct drm_device *dev, struct drm_file *file)
 	}
 
 	return 0;
+#endif
 }
 
 static void xe_file_destroy(struct kref *ref)
@@ -211,6 +215,9 @@ static const struct drm_ioctl_desc xe_ioctls[] = {
 
 static long xe_drm_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct drm_file *file_priv = file->private_data;
 	struct xe_device *xe = to_xe_device(file_priv->minor->dev);
 	long ret;
@@ -224,6 +231,7 @@ static long xe_drm_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 	xe_pm_runtime_put(xe);
 
 	return ret;
+#endif
 }
 
 #ifdef CONFIG_COMPAT
@@ -247,6 +255,8 @@ static long xe_drm_compat_ioctl(struct file *file, unsigned int cmd, unsigned lo
 /* similarly to drm_compat_ioctl, let's it be assigned to .compat_ioct unconditionally */
 #define xe_drm_compat_ioctl NULL
 #endif
+
+#ifdef notyet
 
 static void barrier_open(struct vm_area_struct *vma)
 {
@@ -369,6 +379,8 @@ static const struct file_operations xe_driver_fops = {
 	.fop_flags = FOP_UNSIGNED_OFFSET,
 };
 
+#endif /* notyet */
+
 static struct drm_driver driver = {
 	/* Don't use MTRRs here; the Xserver or userspace app should
 	 * deal with them for Intel hardware.
@@ -389,7 +401,9 @@ static struct drm_driver driver = {
 #endif
 	.ioctls = xe_ioctls,
 	.num_ioctls = ARRAY_SIZE(xe_ioctls),
+#ifdef __linux__
 	.fops = &xe_driver_fops,
+#endif
 	.name = DRIVER_NAME,
 	.desc = DRIVER_DESC,
 	.major = DRIVER_MAJOR,
@@ -430,12 +444,12 @@ struct xe_device *xe_device_create(struct pci_dev *pdev,
 	if (err)
 		return ERR_PTR(err);
 
-	xe = devm_drm_dev_alloc(&pdev->dev, &driver, struct xe_device, drm);
+	xe = devm_drm_dev_alloc(pdev->_dev, &driver, struct xe_device, drm);
 	if (IS_ERR(xe))
 		return xe;
 
 	err = ttm_device_init(&xe->ttm, &xe_ttm_funcs, xe->drm.dev,
-			      xe->drm.anon_inode->i_mapping,
+			      /*xe->drm.anon_inode->i_mapping*/NULL,
 			      xe->drm.vma_offset_manager, false, false);
 	if (WARN_ON(err))
 		goto err;
@@ -462,7 +476,7 @@ struct xe_device *xe_device_create(struct pci_dev *pdev,
 
 	init_waitqueue_head(&xe->ufence_wq);
 
-	init_rwsem(&xe->usm.lock);
+	rw_init(&xe->usm.lock, "xeusm");
 
 	xa_init_flags(&xe->usm.asid_to_vm, XA_FLAGS_ALLOC);
 
