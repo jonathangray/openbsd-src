@@ -75,6 +75,7 @@ INCLUDES=	-nostdinc -I$S -I${.OBJDIR} -I$S/arch \
 		-I$S/dev/pci/drm/amd/display/modules/hdcp \
 		-I$S/dev/pci/drm/amd/display/dmub/inc \
 		-I$S/dev/pci/drm/xe \
+		-I$S/dev/pci/drm/xe/display/ext \
 		-I$S/dev/pci/drm/xe/compat-i915-headers \
 		-I$S/dev/pci/drm/i915 \
 		-I$S/dev/pci/drm/i915/display
