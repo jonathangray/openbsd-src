@@ -1586,7 +1586,7 @@ file	dev/pci/drm/xe/xe_hw_engine_class_sysfs.c	xedrm
 file	dev/pci/drm/xe/xe_hw_engine_group.c		xedrm
 file	dev/pci/drm/xe/xe_hw_error.c			xedrm
 file	dev/pci/drm/xe/xe_hw_fence.c			xedrm
-file	dev/pci/drm/xe/xe_hwmon.c			xedrm
+#file	dev/pci/drm/xe/xe_hwmon.c			xedrm
 file	dev/pci/drm/xe/xe_i2c.c				xedrm
 file	dev/pci/drm/xe/xe_irq.c				xedrm
 file	dev/pci/drm/xe/xe_late_bind_fw.c		xedrm
