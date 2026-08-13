@@ -377,6 +377,9 @@ exit:
  */
 static bool eu_stall_data_buf_poll(struct xe_eu_stall_data_stream *stream)
 {
+	STUB();
+	return false;
+#ifdef notyet
 	u32 read_ptr, write_ptr_reg, write_ptr, total_data = 0;
 	u32 buf_size = stream->per_xecore_buf_size;
 	struct per_xecore_buf *xecore_buf;
@@ -406,6 +409,7 @@ static bool eu_stall_data_buf_poll(struct xe_eu_stall_data_stream *stream)
 	mutex_unlock(&stream->xecore_buf_lock);
 
 	return min_data_present;
+#endif
 }
 
 static void clear_dropped_eviction_line_bit(struct xe_gt *gt, u16 group, u16 instance)
@@ -512,6 +516,9 @@ static ssize_t xe_eu_stall_stream_read_locked(struct xe_eu_stall_data_stream *st
 					      struct file *file, char __user *buf,
 					      size_t count)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct xe_gt *gt = stream->gt;
 	size_t total_size = 0;
 	u16 group, instance;
@@ -538,6 +545,7 @@ static ssize_t xe_eu_stall_stream_read_locked(struct xe_eu_stall_data_stream *st
 	}
 	mutex_unlock(&stream->xecore_buf_lock);
 	return total_size ?: (ret ?: -EAGAIN);
+#endif
 }
 
 /*
@@ -550,6 +558,9 @@ static ssize_t xe_eu_stall_stream_read_locked(struct xe_eu_stall_data_stream *st
 static ssize_t xe_eu_stall_stream_read(struct file *file, char __user *buf,
 				       size_t count, loff_t *ppos)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct xe_eu_stall_data_stream *stream = file->private_data;
 	struct xe_gt *gt = stream->gt;
 	ssize_t ret, aligned_count;
@@ -587,6 +598,7 @@ static ssize_t xe_eu_stall_stream_read(struct file *file, char __user *buf,
 	stream->pollin = false;
 
 	return ret;
+#endif
 }
 
 static void xe_eu_stall_stream_free(struct xe_eu_stall_data_stream *stream)
@@ -632,6 +644,9 @@ static int xe_eu_stall_data_buf_alloc(struct xe_eu_stall_data_stream *stream,
 
 static int xe_eu_stall_stream_enable(struct xe_eu_stall_data_stream *stream)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	u32 write_ptr_reg, write_ptr, read_ptr_reg, reg_value;
 	struct per_xecore_buf *xecore_buf;
 	struct xe_gt *gt = stream->gt;
@@ -685,6 +700,7 @@ static int xe_eu_stall_stream_enable(struct xe_eu_stall_data_stream *stream)
 	xe_gt_mcr_multicast_write(gt, XEHPC_EUSTALL_BASE, reg_value);
 
 	return 0;
+#endif
 }
 
 static void eu_stall_data_buf_poll_work_fn(struct work_struct *work)
@@ -705,6 +721,9 @@ static void eu_stall_data_buf_poll_work_fn(struct work_struct *work)
 static int xe_eu_stall_stream_init(struct xe_eu_stall_data_stream *stream,
 				   struct eu_stall_open_properties *props)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	unsigned int max_wait_num_reports, xecore, last_xecore, num_xecores;
 	struct per_xecore_buf *xecore_buf;
 	struct xe_gt *gt = stream->gt;
@@ -728,7 +747,7 @@ static int xe_eu_stall_stream_init(struct xe_eu_stall_data_stream *stream,
 	}
 
 	init_waitqueue_head(&stream->poll_wq);
-	mutex_init(&stream->xecore_buf_lock);
+	rw_init(&stream->xecore_buf_lock, "xecb");
 	INIT_DELAYED_WORK(&stream->buf_poll_work, eu_stall_data_buf_poll_work_fn);
 	stream->per_xecore_buf_size = per_xecore_buf_size;
 	stream->sampling_rate_mult = props->sampling_rate_mult;
@@ -745,7 +764,10 @@ static int xe_eu_stall_stream_init(struct xe_eu_stall_data_stream *stream,
 		xecore_buf->vaddr = stream->bo->vmap.vaddr + vaddr_offset;
 	}
 	return 0;
+#endif
 }
+
+#ifdef notyet
 
 static __poll_t xe_eu_stall_stream_poll_locked(struct xe_eu_stall_data_stream *stream,
 					       struct file *file, poll_table *wait)
@@ -772,6 +794,8 @@ static __poll_t xe_eu_stall_stream_poll(struct file *file, poll_table *wait)
 
 	return ret;
 }
+
+#endif /* notyet */
 
 static int xe_eu_stall_enable_locked(struct xe_eu_stall_data_stream *stream)
 {
@@ -829,6 +853,9 @@ static long xe_eu_stall_stream_ioctl_locked(struct xe_eu_stall_data_stream *stre
 
 static long xe_eu_stall_stream_ioctl(struct file *file, unsigned int cmd, unsigned long arg)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct xe_eu_stall_data_stream *stream = file->private_data;
 	struct xe_gt *gt = stream->gt;
 	long ret;
@@ -838,10 +865,14 @@ static long xe_eu_stall_stream_ioctl(struct file *file, unsigned int cmd, unsign
 	mutex_unlock(&gt->eu_stall->stream_lock);
 
 	return ret;
+#endif
 }
 
 static int xe_eu_stall_stream_close(struct inode *inode, struct file *file)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct xe_eu_stall_data_stream *stream = file->private_data;
 	struct xe_gt *gt = stream->gt;
 
@@ -854,7 +885,10 @@ static int xe_eu_stall_stream_close(struct inode *inode, struct file *file)
 	drm_dev_put(&gt->tile->xe->drm);
 
 	return 0;
+#endif
 }
+
+#ifdef notyet
 
 static const struct file_operations fops_eu_stall = {
 	.owner		= THIS_MODULE,
@@ -866,10 +900,15 @@ static const struct file_operations fops_eu_stall = {
 	.compat_ioctl   = xe_eu_stall_stream_ioctl,
 };
 
+#endif /* notyet */
+
 static int xe_eu_stall_stream_open_locked(struct drm_device *dev,
 					  struct eu_stall_open_properties *props,
 					  struct drm_file *file)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct xe_eu_stall_data_stream *stream;
 	struct xe_gt *gt = props->gt;
 	unsigned long f_flags = 0;
@@ -913,6 +952,7 @@ err_destroy:
 err_free:
 	xe_eu_stall_stream_free(stream);
 	return ret;
+#endif
 }
 
 /**
