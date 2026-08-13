@@ -37,8 +37,13 @@ dev_to_gt(struct device *dev)
 	return kobj_to_gt(dev->kobj.parent);
 }
 
+#endif
+
 u32 xe_gt_throttle_get_limit_reasons(struct xe_gt *gt)
 {
+	STUB();
+	return 0;
+#ifdef notyet
 	u32 reg;
 
 	xe_pm_runtime_get(gt_to_xe(gt));
@@ -49,7 +54,10 @@ u32 xe_gt_throttle_get_limit_reasons(struct xe_gt *gt)
 	xe_pm_runtime_put(gt_to_xe(gt));
 
 	return reg;
+#endif
 }
+
+#ifdef notyet
 
 static u32 read_status(struct xe_gt *gt)
 {
