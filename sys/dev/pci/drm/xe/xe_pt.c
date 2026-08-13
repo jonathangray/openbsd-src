@@ -908,6 +908,8 @@ static const struct xe_pt_walk_ops xe_pt_zap_ptes_ops = {
 	.pt_entry = xe_pt_zap_ptes_entry,
 };
 
+#endif /* notyet */
+
 /**
  * xe_pt_zap_ptes() - Zap (zero) gpu ptes of an address range
  * @tile: The tile we're zapping for.
@@ -926,6 +928,9 @@ static const struct xe_pt_walk_ops xe_pt_zap_ptes_ops = {
  */
 bool xe_pt_zap_ptes(struct xe_tile *tile, struct xe_vma *vma)
 {
+	STUB();
+	return false;
+#ifdef notyet
 	struct xe_pt_zap_ptes_walk xe_walk = {
 		.base = {
 			.ops = &xe_pt_zap_ptes_ops,
@@ -949,7 +954,10 @@ bool xe_pt_zap_ptes(struct xe_tile *tile, struct xe_vma *vma)
 				xe_vma_end(vma), &xe_walk.base);
 
 	return xe_walk.needs_invalidate;
+#endif
 }
+
+#ifdef notyet
 
 /**
  * xe_pt_zap_ptes_range() - Zap (zero) gpu ptes of a SVM range
@@ -1056,6 +1064,8 @@ static void xe_pt_cancel_bind(struct xe_vma *vma,
 	}
 }
 
+#endif /* notyet */
+
 #define XE_INVALID_VMA	((struct xe_vma *)(0xdeaddeadull))
 
 static void xe_pt_commit_prepare_locks_assert(struct xe_vma *vma)
@@ -1073,6 +1083,8 @@ static void xe_pt_commit_prepare_locks_assert(struct xe_vma *vma)
 
 	xe_vm_assert_held(vm);
 }
+
+#ifdef notyet
 
 static void xe_pt_commit_locks_assert(struct xe_vma *vma)
 {
@@ -1115,10 +1127,14 @@ static void xe_pt_commit(struct xe_vma *vma,
 	}
 }
 
+#endif /* notyet */
+
 static void xe_pt_abort_bind(struct xe_vma *vma,
 			     struct xe_vm_pgtable_update *entries,
 			     u32 num_entries, bool rebind)
 {
+	STUB();
+#ifdef notyet
 	int i, j;
 
 	xe_pt_commit_prepare_locks_assert(vma);
@@ -1143,7 +1159,10 @@ static void xe_pt_abort_bind(struct xe_vma *vma,
 			xe_pt_destroy(newpte, xe_vma_vm(vma)->flags, NULL);
 		}
 	}
+#endif
 }
+
+#ifdef notyet
 
 static void xe_pt_commit_prepare_bind(struct xe_vma *vma,
 				      struct xe_vm_pgtable_update *entries,
@@ -1178,6 +1197,8 @@ static void xe_pt_commit_prepare_bind(struct xe_vma *vma,
 	}
 }
 
+#endif /* notyet */
+
 static void xe_pt_free_bind(struct xe_vm_pgtable_update *entries,
 			    u32 num_entries)
 {
@@ -1186,6 +1207,8 @@ static void xe_pt_free_bind(struct xe_vm_pgtable_update *entries,
 	for (i = 0; i < num_entries; i++)
 		kfree(entries[i].pt_entries);
 }
+
+#ifdef notyet
 
 static int
 xe_pt_prepare_bind(struct xe_tile *tile, struct xe_vma *vma,
@@ -1768,6 +1791,8 @@ xe_migrate_clear_pgtable_callback(struct xe_migrate_pt_update *pt_update,
 		memset64(ptr, empty, num_qwords);
 }
 
+#endif /* notyet */
+
 static void xe_pt_abort_unbind(struct xe_vma *vma,
 			       struct xe_vm_pgtable_update *entries,
 			       u32 num_entries)
@@ -1792,6 +1817,8 @@ static void xe_pt_abort_unbind(struct xe_vma *vma,
 				&entries[i].pt_entries[j - entry->ofs].pt->base : NULL;
 	}
 }
+
+#ifdef notyet
 
 static void
 xe_pt_commit_prepare_unbind(struct xe_vma *vma,
@@ -2073,11 +2100,16 @@ static int unbind_range_prepare(struct xe_vm *vm,
 	return 0;
 }
 
+#endif /* notyet */
+
 static int op_prepare(struct xe_vm *vm,
 		      struct xe_tile *tile,
 		      struct xe_vm_pgtable_update_ops *pt_update_ops,
 		      struct xe_vma_op *op)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	int err = 0;
 
 	xe_vm_assert_held(vm);
@@ -2161,6 +2193,7 @@ static int op_prepare(struct xe_vm *vm,
 	}
 
 	return err;
+#endif
 }
 
 static void
@@ -2222,6 +2255,8 @@ int xe_pt_update_ops_prepare(struct xe_tile *tile, struct xe_vma_ops *vops)
 	return 0;
 }
 ALLOW_ERROR_INJECTION(xe_pt_update_ops_prepare, ERRNO);
+
+#ifdef notyet
 
 static void bind_op_commit(struct xe_vm *vm, struct xe_tile *tile,
 			   struct xe_vm_pgtable_update_ops *pt_update_ops,
@@ -2409,6 +2444,8 @@ static struct xe_dep_scheduler *to_dep_scheduler(struct xe_exec_queue *q,
 	return q->tlb_inval[XE_EXEC_QUEUE_TLB_INVAL_PRIMARY_GT].dep_scheduler;
 }
 
+#endif /* notyet */
+
 /**
  * xe_pt_update_ops_run() - Run PT update operations
  * @tile: Tile of PT update operations
@@ -2423,6 +2460,9 @@ static struct xe_dep_scheduler *to_dep_scheduler(struct xe_exec_queue *q,
 struct dma_fence *
 xe_pt_update_ops_run(struct xe_tile *tile, struct xe_vma_ops *vops)
 {
+	STUB();
+	return ERR_PTR(-ENOSYS);
+#ifdef notyet
 	struct xe_vm *vm = vops->vm;
 	struct xe_vm_pgtable_update_ops *pt_update_ops =
 		&vops->pt_update_ops[tile->id];
@@ -2595,6 +2635,7 @@ kill_vm_tile1:
 		xe_vm_kill(vops->vm, false);
 
 	return ERR_PTR(err);
+#endif
 }
 ALLOW_ERROR_INJECTION(xe_pt_update_ops_run, ERRNO);
 
@@ -2656,5 +2697,3 @@ void xe_pt_update_ops_abort(struct xe_tile *tile, struct xe_vma_ops *vops)
 
 	xe_pt_update_ops_fini(tile, vops);
 }
-
-#endif /* notyet */
