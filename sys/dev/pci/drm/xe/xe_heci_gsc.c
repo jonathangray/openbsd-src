@@ -19,6 +19,8 @@
 
 #define to_pci_dev(x)	(xe->drm.pdev)
 
+#ifdef notyet
+
 static void heci_gsc_irq_mask(struct irq_data *d)
 {
 	/* generic irq handling */
@@ -35,12 +37,18 @@ static const struct irq_chip heci_gsc_irq_chip = {
 	.irq_unmask = heci_gsc_irq_unmask,
 };
 
+#endif /* notyet */
+
 static int heci_gsc_irq_init(int irq)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	irq_set_chip_and_handler_name(irq, &heci_gsc_irq_chip,
 				      handle_simple_irq, "heci_gsc_irq_handler");
 
 	return irq_set_chip_data(irq, NULL);
+#endif
 }
 
 /**
@@ -82,14 +90,19 @@ static const struct heci_gsc_def heci_gsc_def_pvc = {
 
 static void heci_gsc_release_dev(struct device *dev)
 {
+	STUB();
+#ifdef notyet
 	struct auxiliary_device *aux_dev = to_auxiliary_dev(dev);
 	struct mei_aux_device *adev = auxiliary_dev_to_mei_aux_dev(aux_dev);
 
 	kfree(adev);
+#endif
 }
 
 static void xe_heci_gsc_fini(void *arg)
 {
+	STUB();
+#ifdef notyet
 	struct xe_heci_gsc *heci_gsc = arg;
 
 	if (heci_gsc->adev) {
@@ -104,10 +117,14 @@ static void xe_heci_gsc_fini(void *arg)
 		irq_free_desc(heci_gsc->irq);
 
 	heci_gsc->irq = -1;
+#endif
 }
 
 static int heci_gsc_irq_setup(struct xe_device *xe)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct xe_heci_gsc *heci_gsc = &xe->heci_gsc;
 	int ret;
 
@@ -122,10 +139,14 @@ static int heci_gsc_irq_setup(struct xe_device *xe)
 		drm_err(&xe->drm, "gsc irq init failed %d\n", ret);
 
 	return ret;
+#endif
 }
 
 static int heci_gsc_add_device(struct xe_device *xe, const struct heci_gsc_def *def)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct xe_heci_gsc *heci_gsc = &xe->heci_gsc;
 	struct pci_dev *pdev = to_pci_dev(xe->drm.dev);
 	struct auxiliary_device *aux_dev;
@@ -167,6 +188,7 @@ static int heci_gsc_add_device(struct xe_device *xe, const struct heci_gsc_def *
 		auxiliary_device_uninit(aux_dev);
 	}
 	return ret;
+#endif
 }
 
 int xe_heci_gsc_init(struct xe_device *xe)
@@ -210,6 +232,8 @@ int xe_heci_gsc_init(struct xe_device *xe)
 
 void xe_heci_gsc_irq_handler(struct xe_device *xe, u32 iir)
 {
+	STUB();
+#ifdef notyet
 	int ret;
 
 	if ((iir & GSC_IRQ_INTF(1)) == 0)
@@ -226,10 +250,13 @@ void xe_heci_gsc_irq_handler(struct xe_device *xe, u32 iir)
 	ret = generic_handle_irq_safe(xe->heci_gsc.irq);
 	if (ret)
 		drm_err_ratelimited(&xe->drm, "error handling GSC irq: %d\n", ret);
+#endif
 }
 
 void xe_heci_csc_irq_handler(struct xe_device *xe, u32 iir)
 {
+	STUB();
+#ifdef notyet
 	int ret;
 
 	if ((iir & CSC_IRQ_INTF(1)) == 0)
@@ -246,4 +273,5 @@ void xe_heci_csc_irq_handler(struct xe_device *xe, u32 iir)
 	ret = generic_handle_irq_safe(xe->heci_gsc.irq);
 	if (ret)
 		drm_err_ratelimited(&xe->drm, "error handling GSC irq: %d\n", ret);
+#endif
 }
