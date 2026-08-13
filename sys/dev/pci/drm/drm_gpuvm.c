@@ -1196,7 +1196,7 @@ __drm_gpuvm_prepare_objects(struct drm_gpuvm *gpuvm,
 			    unsigned int num_fences)
 {
 	struct drm_gpuvm_bo *vm_bo;
-	LIST_HEAD(extobjs);
+	DRM_LIST_HEAD(extobjs);
 	int ret = 0;
 
 	for_each_vm_bo_in_list(gpuvm, extobj, &extobjs, vm_bo) {
@@ -1441,7 +1441,7 @@ __drm_gpuvm_validate(struct drm_gpuvm *gpuvm, struct drm_exec *exec)
 {
 	const struct drm_gpuvm_ops *ops = gpuvm->ops;
 	struct drm_gpuvm_bo *vm_bo;
-	LIST_HEAD(evict);
+	DRM_LIST_HEAD(evict);
 	int ret = 0;
 
 	for_each_vm_bo_in_list(gpuvm, evict, &evict, vm_bo) {
