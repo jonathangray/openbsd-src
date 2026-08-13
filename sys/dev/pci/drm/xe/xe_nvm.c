@@ -25,6 +25,8 @@
 
 #define HECI_FW_STATUS_2_NVM_ACCESS_MODE BIT(3)
 
+#define to_pci_dev(x)	(xe->drm.pdev)
+
 static const struct intel_dg_nvm_region regions[INTEL_DG_NVM_REGIONS] = {
 	[0] = { .name = "DESCRIPTOR", },
 	[2] = { .name = "GSC", },

@@ -547,7 +547,7 @@ struct xe_device {
 	 * @pm_callback_task: Track the active task that is running in either
 	 * the runtime_suspend or runtime_resume callbacks.
 	 */
-	struct task_struct *pm_callback_task;
+	struct proc *pm_callback_task;
 
 	/** @hwmon: hwmon subsystem integration */
 	struct xe_hwmon *hwmon;

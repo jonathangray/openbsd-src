@@ -30,6 +30,9 @@ struct pin_cookie {
 #define lockdep_set_class_and_name(a, b, c)
 #define lockdep_is_held(lock)		0
 
+#define lock_map_acquire(a)
+#define lock_map_release(b)
+
 #define mutex_acquire(a, b, c, d)
 #define mutex_release(a, b)
 

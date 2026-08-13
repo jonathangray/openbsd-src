@@ -17,6 +17,8 @@
 
 #define GSC_BAR_LENGTH  0x00000FFC
 
+#define to_pci_dev(x)	(xe->drm.pdev)
+
 static void heci_gsc_irq_mask(struct irq_data *d)
 {
 	/* generic irq handling */

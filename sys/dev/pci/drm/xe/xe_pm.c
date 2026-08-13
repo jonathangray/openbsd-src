@@ -30,6 +30,8 @@
 #include "xe_vm.h"
 #include "xe_wa.h"
 
+#define to_pci_dev(x)	(xe->drm.pdev)
+
 /**
  * DOC: Xe Power Management
  *
@@ -231,6 +233,9 @@ err:
 
 static bool xe_pm_pci_d3cold_capable(struct xe_device *xe)
 {
+	STUB();
+	return false;
+#ifdef notyet
 	struct pci_dev *pdev = to_pci_dev(xe->drm.dev);
 	struct pci_dev *root_pdev;
 
@@ -251,6 +256,7 @@ static bool xe_pm_pci_d3cold_capable(struct xe_device *xe)
 	}
 
 	return true;
+#endif
 }
 
 static void xe_pm_runtime_init(struct xe_device *xe)
@@ -305,7 +311,7 @@ static u32 vram_threshold_value(struct xe_device *xe)
 		const char *product_name;
 
 		product_name = dmi_get_system_info(DMI_PRODUCT_NAME);
-		if (product_name && strstr(product_name, "NUC13RNG")) {
+		if (product_name && strnstr(product_name, "NUC13RNG", strlen(product_name))) {
 			drm_warn(&xe->drm, "BMG + D3Cold not supported on this platform\n");
 			return 0;
 		}
@@ -433,7 +439,7 @@ void xe_pm_fini(struct xe_device *xe)
 }
 
 static void xe_pm_write_callback_task(struct xe_device *xe,
-				      struct task_struct *task)
+				      struct proc *task)
 {
 	WRITE_ONCE(xe->pm_callback_task, task);
 
@@ -446,7 +452,7 @@ static void xe_pm_write_callback_task(struct xe_device *xe,
 	smp_mb(); /* pairs with xe_pm_read_callback_task */
 }
 
-struct task_struct *xe_pm_read_callback_task(struct xe_device *xe)
+struct proc *xe_pm_read_callback_task(struct xe_device *xe)
 {
 	smp_mb(); /* pairs with xe_pm_write_callback_task */
 
@@ -484,7 +490,7 @@ int xe_pm_runtime_suspend(struct xe_device *xe)
 
 	trace_xe_pm_runtime_suspend(xe, __builtin_return_address(0));
 	/* Disable access_ongoing asserts and prevent recursive pm calls */
-	xe_pm_write_callback_task(xe, current);
+	xe_pm_write_callback_task(xe, curproc);
 
 	/*
 	 * The actual xe_pm_runtime_put() is always async underneath, so
@@ -570,7 +576,7 @@ int xe_pm_runtime_resume(struct xe_device *xe)
 
 	trace_xe_pm_runtime_resume(xe, __builtin_return_address(0));
 	/* Disable access_ongoing asserts and prevent recursive pm calls */
-	xe_pm_write_callback_task(xe, current);
+	xe_pm_write_callback_task(xe, curproc);
 
 	xe_rpm_lockmap_acquire(xe);
 
@@ -680,7 +686,7 @@ void xe_pm_runtime_get(struct xe_device *xe)
 	trace_xe_pm_runtime_get(xe, __builtin_return_address(0));
 	pm_runtime_get_noresume(xe->drm.dev);
 
-	if (xe_pm_read_callback_task(xe) == current)
+	if (xe_pm_read_callback_task(xe) == curproc)
 		return;
 
 	xe_rpm_might_enter_cb(xe);
@@ -694,7 +700,7 @@ void xe_pm_runtime_get(struct xe_device *xe)
 void xe_pm_runtime_put(struct xe_device *xe)
 {
 	trace_xe_pm_runtime_put(xe, __builtin_return_address(0));
-	if (xe_pm_read_callback_task(xe) == current) {
+	if (xe_pm_read_callback_task(xe) == curproc) {
 		pm_runtime_put_noidle(xe->drm.dev);
 	} else {
 		pm_runtime_mark_last_busy(xe->drm.dev);
@@ -719,7 +725,7 @@ void xe_pm_runtime_put(struct xe_device *xe)
 int xe_pm_runtime_get_ioctl(struct xe_device *xe)
 {
 	trace_xe_pm_runtime_get_ioctl(xe, __builtin_return_address(0));
-	if (WARN_ON(xe_pm_read_callback_task(xe) == current))
+	if (WARN_ON(xe_pm_read_callback_task(xe) == curproc))
 		return -ELOOP;
 
 	xe_rpm_might_enter_cb(xe);
@@ -747,7 +753,7 @@ bool xe_pm_runtime_get_if_active(struct xe_device *xe)
  */
 bool xe_pm_runtime_get_if_in_use(struct xe_device *xe)
 {
-	if (xe_pm_read_callback_task(xe) == current) {
+	if (xe_pm_read_callback_task(xe) == curproc) {
 		/* The device is awake, grab the ref and move on */
 		pm_runtime_get_noresume(xe->drm.dev);
 		return true;
@@ -811,7 +817,7 @@ void xe_pm_runtime_get_noresume(struct xe_device *xe)
  */
 bool xe_pm_runtime_resume_and_get(struct xe_device *xe)
 {
-	if (xe_pm_read_callback_task(xe) == current) {
+	if (xe_pm_read_callback_task(xe) == curproc) {
 		/* The device is awake, grab the ref and move on */
 		pm_runtime_get_noresume(xe->drm.dev);
 		return true;
@@ -832,11 +838,14 @@ void xe_pm_assert_unbounded_bridge(struct xe_device *xe)
 
 	if (!bridge)
 		return;
+	STUB();
+#ifdef notyet
 
 	if (!bridge->driver) {
 		drm_warn(&xe->drm, "unbounded parent pci bridge, device won't support any PM support.\n");
 		device_set_pm_not_required(&pdev->dev);
 	}
+#endif
 }
 
 /**
