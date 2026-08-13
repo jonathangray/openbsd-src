@@ -31,14 +31,17 @@
  */
 
 static void xe_mmio_gem_free(struct drm_gem_object *);
+#ifdef __linux__
 static int xe_mmio_gem_mmap(struct drm_gem_object *, struct vm_area_struct *);
 static vm_fault_t xe_mmio_gem_vm_fault(struct vm_fault *);
+#endif
 
 struct xe_mmio_gem {
 	struct drm_gem_object base;
 	phys_addr_t phys_addr;
 };
 
+#ifdef __linux__
 static const struct vm_operations_struct vm_ops = {
 	.open = drm_gem_vm_open,
 	.close = drm_gem_vm_close,
@@ -50,6 +53,7 @@ static const struct drm_gem_object_funcs xe_mmio_gem_funcs = {
 	.mmap = xe_mmio_gem_mmap,
 	.vm_ops = &vm_ops,
 };
+#endif /* __linux__ */
 
 static inline struct xe_mmio_gem *to_xe_mmio_gem(struct drm_gem_object *obj)
 {
@@ -71,6 +75,9 @@ static inline struct xe_mmio_gem *to_xe_mmio_gem(struct drm_gem_object *obj)
 struct xe_mmio_gem *xe_mmio_gem_create(struct xe_device *xe, struct drm_file *file,
 				       phys_addr_t phys_addr, size_t size)
 {
+	STUB();
+	return ERR_PTR(-ENOSYS);
+#ifdef notyet
 	struct xe_mmio_gem *obj;
 	struct drm_gem_object *base;
 	int err;
@@ -101,6 +108,7 @@ struct xe_mmio_gem *xe_mmio_gem_create(struct xe_device *xe, struct drm_file *fi
 free_gem:
 	xe_mmio_gem_free(base);
 	return ERR_PTR(err);
+#endif
 }
 
 /**
@@ -138,6 +146,8 @@ void xe_mmio_gem_destroy(struct xe_mmio_gem *gem)
 {
 	xe_mmio_gem_free(&gem->base);
 }
+
+#ifdef __linux__
 
 static int xe_mmio_gem_mmap(struct drm_gem_object *base, struct vm_area_struct *vma)
 {
@@ -224,3 +234,5 @@ static vm_fault_t xe_mmio_gem_vm_fault(struct vm_fault *vmf)
 	drm_dev_exit(idx);
 	return ret;
 }
+
+#endif /* __linux__ */
