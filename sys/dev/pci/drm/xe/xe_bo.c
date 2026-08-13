@@ -352,6 +352,9 @@ struct xe_ttm_tt {
 
 static int xe_tt_map_sg(struct xe_device *xe, struct ttm_tt *tt)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct xe_ttm_tt *xe_tt = container_of(tt, struct xe_ttm_tt, ttm);
 	unsigned long num_pages = tt->num_pages;
 	int ret;
@@ -380,6 +383,7 @@ static int xe_tt_map_sg(struct xe_device *xe, struct ttm_tt *tt)
 	}
 
 	return 0;
+#endif
 }
 
 static void xe_tt_unmap_sg(struct xe_device *xe, struct ttm_tt *tt)
@@ -691,6 +695,9 @@ static int xe_bo_trigger_rebind(struct xe_device *xe, struct xe_bo *bo,
 static int xe_bo_move_dmabuf(struct ttm_buffer_object *ttm_bo,
 			     struct ttm_resource *new_res)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct dma_buf_attachment *attach = ttm_bo->base.import_attach;
 	struct xe_ttm_tt *xe_tt = container_of(ttm_bo->ttm, struct xe_ttm_tt,
 					       ttm);
@@ -728,6 +735,7 @@ out:
 	ttm_bo_move_null(ttm_bo, new_res);
 
 	return 0;
+#endif
 }
 
 /**
@@ -751,6 +759,9 @@ out:
 static int xe_bo_move_notify(struct xe_bo *bo,
 			     const struct ttm_operation_ctx *ctx)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct ttm_buffer_object *ttm_bo = &bo->ttm;
 	struct xe_device *xe = ttm_to_xe_device(ttm_bo->bdev);
 	struct ttm_resource *old_mem = ttm_bo->resource;
@@ -787,6 +798,7 @@ static int xe_bo_move_notify(struct xe_bo *bo,
 	}
 
 	return 0;
+#endif
 }
 
 static int xe_bo_move(struct ttm_buffer_object *ttm_bo, bool evict,
@@ -1438,6 +1450,9 @@ out_unlock_bo:
 
 int xe_bo_dma_unmap_pinned(struct xe_bo *bo)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct ttm_buffer_object *ttm_bo = &bo->ttm;
 	struct ttm_tt *tt = ttm_bo->ttm;
 
@@ -1460,6 +1475,7 @@ int xe_bo_dma_unmap_pinned(struct xe_bo *bo)
 	}
 
 	return 0;
+#endif
 }
 
 static unsigned long xe_ttm_io_mem_pfn(struct ttm_buffer_object *ttm_bo,
@@ -1546,6 +1562,8 @@ static void xe_ttm_bo_release_notify(struct ttm_buffer_object *ttm_bo)
 
 static void xe_ttm_bo_delete_mem_notify(struct ttm_buffer_object *ttm_bo)
 {
+	STUB();
+#ifdef notyet
 	struct xe_bo *bo = ttm_to_xe_bo(ttm_bo);
 
 	if (!xe_bo_is_xe_bo(ttm_bo))
@@ -1567,6 +1585,7 @@ static void xe_ttm_bo_delete_mem_notify(struct ttm_buffer_object *ttm_bo)
 		ttm_bo->sg = NULL;
 		xe_tt->sg = NULL;
 	}
+#endif
 }
 
 static void xe_ttm_bo_purge(struct ttm_buffer_object *ttm_bo, struct ttm_operation_ctx *ctx)
@@ -1786,6 +1805,7 @@ static int xe_bo_fault_migrate(struct xe_bo *bo, struct ttm_operation_ctx *ctx,
 	return err;
 }
 
+#ifdef notyet
 /* Call into TTM to populate PTEs, and register bo for PTE removal on runtime suspend. */
 static vm_fault_t __xe_bo_cpu_fault(struct vm_fault *vmf, struct xe_device *xe, struct xe_bo *bo)
 {
@@ -2046,6 +2066,8 @@ static const struct drm_gem_object_funcs xe_gem_object_funcs = {
 	.vm_ops = &xe_gem_vm_ops,
 };
 
+#endif /* notyet */
+
 /**
  * xe_bo_alloc - Allocate storage for a struct xe_bo
  *
@@ -2110,6 +2132,9 @@ struct xe_bo *xe_bo_init_locked(struct xe_device *xe, struct xe_bo *bo,
 				u32 flags, struct dma_buf *dma_buf,
 				struct drm_exec *exec)
 {
+	STUB();
+	return ERR_PTR(-ENOSYS);
+#ifdef notyet
 	struct ttm_operation_ctx ctx = {
 		.interruptible = true,
 		.no_wait_gpu = false,
@@ -2249,6 +2274,7 @@ struct xe_bo *xe_bo_init_locked(struct xe_device *xe, struct xe_bo *bo,
 		ttm_bo_move_to_lru_tail_unlocked(&bo->ttm);
 
 	return bo;
+#endif
 }
 
 static int __xe_bo_fixed_placement(struct xe_device *xe,
@@ -2673,7 +2699,10 @@ struct xe_bo *xe_managed_bo_create_pin_map(struct xe_device *xe, struct xe_tile 
 
 void xe_managed_bo_unpin_map_no_vm(struct xe_bo *bo)
 {
+	STUB();
+#ifdef notyet
 	devm_release_action(xe_bo_device(bo)->drm.dev, __xe_bo_unpin_map_no_vm, bo);
+#endif
 }
 
 struct xe_bo *xe_managed_bo_create_from_data(struct xe_device *xe, struct xe_tile *tile,
@@ -2704,6 +2733,9 @@ struct xe_bo *xe_managed_bo_create_from_data(struct xe_device *xe, struct xe_til
  */
 int xe_managed_bo_reinit_in_vram(struct xe_device *xe, struct xe_tile *tile, struct xe_bo **src)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct xe_bo *bo;
 	u32 dst_flags = XE_BO_FLAG_VRAM_IF_DGFX(tile) | XE_BO_FLAG_GGTT;
 
@@ -2722,6 +2754,7 @@ int xe_managed_bo_reinit_in_vram(struct xe_device *xe, struct xe_tile *tile, str
 	*src = bo;
 
 	return 0;
+#endif
 }
 
 /*
@@ -3634,12 +3667,15 @@ int xe_bo_dumb_create(struct drm_file *file_priv,
 
 void xe_bo_runtime_pm_release_mmap_offset(struct xe_bo *bo)
 {
+	STUB();
+#ifdef notyet
 	struct ttm_buffer_object *tbo = &bo->ttm;
 	struct ttm_device *bdev = tbo->bdev;
 
 	drm_vma_node_unmap(&tbo->base.vma_node, bdev->dev_mapping);
 
 	list_del_init(&bo->vram_userfault_link);
+#endif
 }
 
 #if IS_ENABLED(CONFIG_DRM_XE_KUNIT_TEST)
