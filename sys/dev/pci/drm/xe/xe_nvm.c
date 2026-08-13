@@ -37,10 +37,13 @@ static const struct intel_dg_nvm_region regions[INTEL_DG_NVM_REGIONS] = {
 
 static void xe_nvm_release_dev(struct device *dev)
 {
+	STUB();
+#ifdef notyet
 	struct auxiliary_device *aux = container_of(dev, struct auxiliary_device, dev);
 	struct intel_dg_nvm_dev *nvm = container_of(aux, struct intel_dg_nvm_dev, aux_dev);
 
 	kfree(nvm);
+#endif
 }
 
 static bool xe_nvm_non_posted_erase(struct xe_device *xe)
@@ -124,6 +127,9 @@ int xe_nvm_init(struct xe_device *xe)
 	if (WARN_ON(xe->nvm))
 		return -EFAULT;
 
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	xe->nvm = kzalloc(sizeof(*nvm), GFP_KERNEL);
 	if (!xe->nvm)
 		return -ENOMEM;
@@ -168,4 +174,5 @@ int xe_nvm_init(struct xe_device *xe)
 		return ret;
 	}
 	return devm_add_action_or_reset(xe->drm.dev, xe_nvm_fini, xe);
+#endif
 }
