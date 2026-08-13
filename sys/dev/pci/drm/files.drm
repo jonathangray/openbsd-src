@@ -50,7 +50,7 @@ file	dev/pci/drm/drm_ioctl.c			drm
 file	dev/pci/drm/drm_kms_helper_common.c	drm
 file	dev/pci/drm/drm_linux.c			drm
 file	dev/pci/drm/drm_managed.c		drm
-file	dev/pci/drm/drm_mipi_dsi.c		drm & inteldrm
+file	dev/pci/drm/drm_mipi_dsi.c		drm & inteldrm & xedrm
 file	dev/pci/drm/drm_mm.c			drm
 file	dev/pci/drm/drm_mode_config.c		drm
 file	dev/pci/drm/drm_mode_object.c		drm
