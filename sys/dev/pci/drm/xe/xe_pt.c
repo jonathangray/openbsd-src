@@ -103,6 +103,9 @@ static void xe_pt_free(struct xe_pt *pt)
 struct xe_pt *xe_pt_create(struct xe_vm *vm, struct xe_tile *tile,
 			   unsigned int level, struct drm_exec *exec)
 {
+	STUB();
+	return ERR_PTR(-ENOSYS);
+#ifdef notyet
 	struct xe_pt *pt;
 	struct xe_bo *bo;
 	u32 bo_flags;
@@ -147,6 +150,7 @@ struct xe_pt *xe_pt_create(struct xe_vm *vm, struct xe_tile *tile,
 err_kfree:
 	xe_pt_free(pt);
 	return ERR_PTR(err);
+#endif
 }
 ALLOW_ERROR_INJECTION(xe_pt_create, ERRNO);
 
@@ -387,6 +391,9 @@ static int
 xe_pt_insert_entry(struct xe_pt_stage_bind_walk *xe_walk, struct xe_pt *parent,
 		   pgoff_t offset, struct xe_pt *xe_child, u64 pte)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	struct xe_pt_update *upd = &xe_walk->wupd.updates[parent->level];
 	struct xe_pt_update *child_upd = xe_child ?
 		&xe_walk->wupd.updates[xe_child->level] : NULL;
@@ -429,11 +436,15 @@ xe_pt_insert_entry(struct xe_pt_stage_bind_walk *xe_walk, struct xe_pt *parent,
 	}
 
 	return 0;
+#endif
 }
 
 static bool xe_pt_hugepte_possible(u64 addr, u64 next, unsigned int level,
 				   struct xe_pt_stage_bind_walk *xe_walk)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	u64 size, dma;
 
 	if (level > MAX_HUGEPTE_LEVEL)
@@ -460,6 +471,7 @@ static bool xe_pt_hugepte_possible(u64 addr, u64 next, unsigned int level,
 	dma = addr - xe_walk->va_curs_start + xe_res_dma(xe_walk->curs);
 
 	return IS_ALIGNED(dma, size);
+#endif
 }
 
 /*
@@ -512,6 +524,8 @@ xe_pt_is_pte_ps64K(u64 addr, u64 next, struct xe_pt_stage_bind_walk *xe_walk)
 
 	return xe_walk->found_64K;
 }
+
+#ifdef notyet
 
 static int
 xe_pt_stage_bind_entry(struct xe_ptw *parent, pgoff_t offset,
@@ -2642,3 +2656,5 @@ void xe_pt_update_ops_abort(struct xe_tile *tile, struct xe_vma_ops *vops)
 
 	xe_pt_update_ops_fini(tile, vops);
 }
+
+#endif /* notyet */

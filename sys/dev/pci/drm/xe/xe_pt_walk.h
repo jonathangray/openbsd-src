@@ -6,4 +6,7 @@
 struct xe_ptw {
 };
 
+struct xe_pt_walk {
+};
+
 #endif
