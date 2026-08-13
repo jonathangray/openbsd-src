@@ -13,9 +13,71 @@
 #define XE_RANGE_TREE_START(_node)	((_node)->start)
 #define XE_RANGE_TREE_LAST(_node)	((_node)->last)
 
+#ifdef __linux__
 INTERVAL_TREE_DEFINE(struct xe_range_fence, rb, u64, __subtree_last,
 		     XE_RANGE_TREE_START, XE_RANGE_TREE_LAST, static,
 		     xe_range_fence_tree);
+#else
+static struct xe_range_fence *
+xe_range_fence_tree_iter_first(struct rb_root_cached *root, uint64_t start,
+    uint64_t last)
+{
+	struct xe_range_fence *node;
+	struct rb_node *rb;
+
+	for (rb = rb_first_cached(root); rb; rb = rb_next(rb)) {
+		node = rb_entry(rb, typeof(*node), rb);
+		if (XE_RANGE_TREE_LAST(node) >= start &&
+		    XE_RANGE_TREE_START(node) <= last)
+			return node;
+	}
+	return NULL;
+}
+
+static struct xe_range_fence *
+xe_range_fence_tree_iter_next(struct xe_range_fence *node, uint64_t start,
+    uint64_t last)
+{
+	struct rb_node *rb = &node->rb;
+
+	for (rb = rb_next(rb); rb; rb = rb_next(rb)) {
+		node = rb_entry(rb, typeof(*node), rb);
+		if (XE_RANGE_TREE_LAST(node) >= start &&
+		    XE_RANGE_TREE_START(node) <= last)
+			return node;
+	}
+	return NULL;
+}
+
+static void
+xe_range_fence_tree_remove(struct xe_range_fence *node,
+    struct rb_root_cached *root) 
+{
+	rb_erase_cached(&node->rb, root);
+}
+
+static void
+xe_range_fence_tree_insert(struct xe_range_fence *node,
+    struct rb_root_cached *root)
+{
+	struct rb_node **iter = &root->rb_root.rb_node;
+	struct rb_node *parent = NULL;
+	struct xe_range_fence *iter_node;
+
+	while (*iter) {
+		parent = *iter;
+		iter_node = rb_entry(*iter, struct xe_range_fence, rb);
+
+		if (node->start < iter_node->start)
+			iter = &(*iter)->rb_left;
+		else
+			iter = &(*iter)->rb_right;
+	}
+
+	rb_link_node(&node->rb, parent, iter);
+	rb_insert_color_cached(&node->rb, root, false);
+}
+#endif
 
 static void
 xe_range_fence_signal_notify(struct dma_fence *fence, struct dma_fence_cb *cb)
