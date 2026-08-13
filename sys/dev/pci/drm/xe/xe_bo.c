@@ -2027,6 +2027,8 @@ static int xe_bo_vm_access(struct vm_area_struct *vma, unsigned long addr,
 	return ret;
 }
 
+#endif /* notyet */
+
 /**
  * xe_bo_read() - Read from an xe_bo
  * @bo: The buffer object to read from.
@@ -2040,6 +2042,9 @@ static int xe_bo_vm_access(struct vm_area_struct *vma, unsigned long addr,
  */
 int xe_bo_read(struct xe_bo *bo, u64 offset, void *dst, int size)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	int ret;
 
 	ret = ttm_bo_access(&bo->ttm, offset, dst, size, 0);
@@ -2049,7 +2054,10 @@ int xe_bo_read(struct xe_bo *bo, u64 offset, void *dst, int size)
 		ret = 0;
 
 	return ret;
+#endif
 }
+
+#ifdef notyet
 
 static const struct vm_operations_struct xe_gem_vm_ops = {
 	.fault = xe_bo_cpu_fault,
