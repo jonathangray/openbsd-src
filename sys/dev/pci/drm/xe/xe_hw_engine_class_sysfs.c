@@ -12,8 +12,6 @@
 #include "xe_hw_engine_class_sysfs.h"
 #include "xe_pm.h"
 
-#ifdef notyet
-
 #define MAX_ENGINE_CLASS_NAME_LEN    16
 static int xe_add_hw_engine_class_defaults(struct xe_device *xe,
 					   struct kobject *parent);
@@ -33,6 +31,8 @@ bool xe_hw_engine_timeout_in_range(u64 timeout, u64 min, u64 max)
 {
 	return timeout >= min && timeout <= max;
 }
+
+#ifdef notyet
 
 static void xe_hw_engine_sysfs_kobj_release(struct kobject *kobj)
 {
