@@ -21,6 +21,8 @@
 
 #define MAX_SCRATCH_MMIO 8
 
+#define to_pci_dev(x)	(xe->drm.pdev)
+
 /**
  * DOC: Survivability Mode
  *
@@ -129,15 +131,16 @@ static void populate_survivability_info(struct xe_device *xe)
 static void log_survivability_info(struct pci_dev *pdev)
 {
 	struct xe_device *xe = pdev_to_xe_device(pdev);
+	struct device *dev = pdev->_dev;
 	struct xe_survivability *survivability = &xe->survivability;
 	struct xe_survivability_info *info = survivability->info;
 	int id;
 
-	dev_info(&pdev->dev, "Survivability Boot Status : Critical Failure (%d)\n",
+	dev_info(dev, "Survivability Boot Status : Critical Failure (%d)\n",
 		 survivability->boot_status);
 	for (id = 0; id < MAX_SCRATCH_MMIO; id++) {
 		if (info[id].reg)
-			dev_info(&pdev->dev, "%s: 0x%x - 0x%x\n", info[id].name,
+			dev_info(dev, "%s: 0x%x - 0x%x\n", info[id].name,
 				 info[id].reg, info[id].value);
 	}
 }
@@ -149,6 +152,8 @@ static int check_boot_failure(struct xe_device *xe)
 	return survivability->boot_status == NON_CRITICAL_FAILURE ||
 		survivability->boot_status == CRITICAL_FAILURE;
 }
+
+#ifdef notyet
 
 static ssize_t survivability_mode_show(struct device *dev,
 				       struct device_attribute *attr, char *buff)
@@ -185,8 +190,13 @@ static void xe_survivability_mode_fini(void *arg)
 	sysfs_remove_file(&dev->kobj, &dev_attr_survivability_mode.attr);
 }
 
+#endif
+
 static int create_survivability_sysfs(struct pci_dev *pdev)
 {
+	STUB();
+	return 0;
+#ifdef notyet
 	struct device *dev = &pdev->dev;
 	struct xe_device *xe = pdev_to_xe_device(pdev);
 	int ret;
@@ -204,11 +214,12 @@ static int create_survivability_sysfs(struct pci_dev *pdev)
 		return ret;
 
 	return 0;
+#endif
 }
 
 static int enable_boot_survivability_mode(struct pci_dev *pdev)
 {
-	struct device *dev = &pdev->dev;
+	struct device *dev = pdev->_dev;
 	struct xe_device *xe = pdev_to_xe_device(pdev);
 	struct xe_survivability *survivability = &xe->survivability;
 	int ret = 0;
