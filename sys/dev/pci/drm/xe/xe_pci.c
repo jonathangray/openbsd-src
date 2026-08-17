@@ -823,6 +823,7 @@ static void xe_pci_remove(struct pci_dev *pdev)
  * caller. Therefore there is no consequence on those specific callers when
  * function error injection skips the whole function.
  */
+#ifdef notyet
 int xe_pci_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 {
 	const struct xe_device_desc *desc = (const void *)ent->driver_data;
@@ -942,6 +943,7 @@ err_driver_cleanup:
 	xe_pci_remove(pdev);
 	return err;
 }
+#endif
 
 #ifdef __linux__
 static void xe_pci_shutdown(struct pci_dev *pdev)

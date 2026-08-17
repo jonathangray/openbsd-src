@@ -433,9 +433,12 @@ static void xe_device_destroy(struct drm_device *dev, void *dummy)
 }
 
 struct xe_device *xe_device_create(struct pci_dev *pdev,
-				   const struct pci_device_id *ent)
+				   const struct pci_device_id *ent,
+				   struct xe_device *xe)
 {
+#ifdef __linux__
 	struct xe_device *xe;
+#endif
 	int err;
 
 	xe_display_driver_set_hooks(&driver);
@@ -444,9 +447,11 @@ struct xe_device *xe_device_create(struct pci_dev *pdev,
 	if (err)
 		return ERR_PTR(err);
 
+#ifdef __linux__
 	xe = devm_drm_dev_alloc(pdev->_dev, &driver, struct xe_device, drm);
 	if (IS_ERR(xe))
 		return xe;
+#endif
 
 	err = ttm_device_init(&xe->ttm, &xe_ttm_funcs, xe->drm.dev,
 			      /*xe->drm.anon_inode->i_mapping*/NULL,
@@ -1724,6 +1729,8 @@ xedrm_attach(struct device *parent, struct device *self, void *aux)
 		printf("%s: drm attach failed\n", xe->sc_dev.dv_xname);
 		return;
 	}
+
+	xe_device_create(dev->pdev, id, xe);
 
 	pci_set_drvdata(dev->pdev, &xe->drm);
 
