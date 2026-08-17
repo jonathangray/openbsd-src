@@ -432,7 +432,7 @@ static bool id_blocked(u16 device_id)
 
 #endif /* __linux__ */
 
-const struct xe_subplatform_desc *
+static const struct xe_subplatform_desc *
 find_subplatform(const struct xe_device *xe, const struct xe_device_desc *desc)
 {
 	const struct xe_subplatform_desc *sp;
@@ -574,7 +574,7 @@ static void handle_gmdid(struct xe_device *xe,
  * Initialize device info content that only depends on static driver_data
  * passed to the driver at probe time from PCI ID table.
  */
-int xe_info_init_early(struct xe_device *xe,
+static int xe_info_init_early(struct xe_device *xe,
 			      const struct xe_device_desc *desc,
 			      const struct xe_subplatform_desc *subplatform_desc)
 {
@@ -823,12 +823,14 @@ static void xe_pci_remove(struct pci_dev *pdev)
  * caller. Therefore there is no consequence on those specific callers when
  * function error injection skips the whole function.
  */
-#ifdef notyet
-int xe_pci_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
+int xe_pci_probe(struct pci_dev *pdev, const struct pci_device_id *ent,
+    struct xe_device *xe)
 {
 	const struct xe_device_desc *desc = (const void *)ent->driver_data;
 	const struct xe_subplatform_desc *subplatform_desc;
+#ifdef __linux__
 	struct xe_device *xe;
+#endif
 	int err;
 
 	xe_configfs_check_device(pdev);
@@ -860,9 +862,13 @@ int xe_pci_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 	if (err)
 		return err;
 
+#ifdef __linux__
 	xe = xe_device_create(pdev, ent);
 	if (IS_ERR(xe))
 		return PTR_ERR(xe);
+#else
+	xe_device_create(pdev, ent, xe);
+#endif
 
 	pci_set_drvdata(pdev, &xe->drm);
 
@@ -926,6 +932,7 @@ int xe_pci_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 	if (err)
 		return err;
 
+#ifdef __linux__ /* rest is attachhook */
 	err = xe_device_probe(xe);
 	if (err)
 		return err;
@@ -942,8 +949,10 @@ int xe_pci_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 err_driver_cleanup:
 	xe_pci_remove(pdev);
 	return err;
-}
+#else
+	return 0;
 #endif
+}
 
 #ifdef __linux__
 static void xe_pci_shutdown(struct pci_dev *pdev)

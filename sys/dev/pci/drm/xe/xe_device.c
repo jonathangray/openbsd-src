@@ -1322,14 +1322,8 @@ void xe_device_declare_wedged(struct xe_device *xe)
 #include <machine/efifbvar.h>
 #endif
 
-int xe_pci_probe(struct pci_dev *, const struct pci_device_id *);
-
-const struct xe_subplatform_desc *
-find_subplatform(const struct xe_device *, const struct xe_device_desc *);
-
-int xe_info_init_early(struct xe_device *,
-                              const struct xe_device_desc *,
-                              const struct xe_subplatform_desc *);
+int xe_pci_probe(struct pci_dev *, const struct pci_device_id *,
+    struct xe_device *);
 
 /*
  * some functions are only called once on init regardless of how many times
@@ -1730,64 +1724,8 @@ xedrm_attach(struct device *parent, struct device *self, void *aux)
 		return;
 	}
 
-	xe_device_create(dev->pdev, id, xe);
-
-	pci_set_drvdata(dev->pdev, &xe->drm);
-
-	xe_pm_assert_unbounded_bridge(xe);
-	subplatform_desc = find_subplatform(xe, desc);
-
-	err = xe_info_init_early(xe, desc, subplatform_desc);
-	if (err) {
-		printf("%s: xe_info_init_early failed %d\n",
-		    xe->sc_dev.dv_xname, err);
-		return;
-	}
-
-	xe_vram_resize_bar(xe);
-
-	err = xe_device_probe_early(xe);
-	if (err) {
-		printf("%s: xe_device_probe_early failed %d\n",
-		    xe->sc_dev.dv_xname, err);
-		return;
-	}
-
-	err = xe_display_probe(xe);
-	if (err) {
-		printf("%s: xe_display_probe failed %d\n",
-		    xe->sc_dev.dv_xname, err);
-		return;
-	}
-
-	drm_dbg(&xe->drm, "%s %s %04x:%04x dgfx:%d gfx:%s (%d.%02d) media:%s (%d.%02d) display:%s dma_m_s:%d tc:%d gscfi:%d cscfi:%d",
-		desc->platform_name,
-		subplatform_desc ? subplatform_desc->name : "",
-		xe->info.devid, xe->info.revid,
-		xe->info.is_dgfx,
-		xe->info.graphics_name,
-		xe->info.graphics_verx100 / 100,
-		xe->info.graphics_verx100 % 100,
-		xe->info.media_name,
-		xe->info.media_verx100 / 100,
-		xe->info.media_verx100 % 100,
-		str_yes_no(xe->info.probe_display),
-		xe->info.dma_mask_size, xe->info.tile_count,
-		xe->info.has_heci_gscfi, xe->info.has_heci_cscfi);
-
-	drm_dbg(&xe->drm, "Stepping = (G:%s, M:%s, B:%s)\n",
-		xe_step_name(xe->info.step.graphics),
-		xe_step_name(xe->info.step.media),
-		xe_step_name(xe->info.step.basedie));
-
-	drm_dbg(&xe->drm, "SR-IOV support: %s (mode: %s)\n",
-		str_yes_no(xe_device_has_sriov(xe)),
-		xe_sriov_mode_to_string(xe_device_sriov_mode(xe)));
-
-	err = xe_pm_init_early(xe);
-	if (err) {
-		printf("%s: xe_pm_init_early failed %d\n",
-		    xe->sc_dev.dv_xname, err);
+	if (xe_pci_probe(dev->pdev, id, xe) != 0) {
+		printf("%s: xe_pci_probe failed\n", xe->sc_dev.dv_xname);
 		return;
 	}
 
