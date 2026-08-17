@@ -191,3 +191,25 @@ __drmm_workqueue_release(struct drm_device *dev, void *p)
 	struct workqueue_struct *wq = p;
 	destroy_workqueue(wq);
 }
+
+struct workqueue_struct *
+drmm_alloc_ordered_workqueue(struct drm_device *dev, const char *fmt, int flags,
+   ...)
+{
+	struct workqueue_struct *wq;
+	char buf[128];
+	va_list ap;
+	int r;
+
+	va_start(ap, flags);
+	vsnprintf(buf, sizeof(buf), fmt, ap);
+	va_end(ap);
+
+	wq = alloc_ordered_workqueue(buf, flags);
+	if (wq == NULL)
+		return ERR_PTR(-ENOMEM);
+	r = drmm_add_action_or_reset(dev, __drmm_workqueue_release, wq);
+	if (r)
+		return ERR_PTR(r);
+	return wq;
+}
