@@ -617,4 +617,10 @@ pci_sriov_set_totalvfs(struct pci_dev *pdev, uint16_t n)
 {
 	return -ENOSYS;
 }
+
+static inline int
+pcim_enable_device(struct pci_dev *pdev)
+{
+	return 0;
+}
 #endif /* _LINUX_PCI_H_ */

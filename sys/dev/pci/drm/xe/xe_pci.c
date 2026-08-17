@@ -804,7 +804,6 @@ static void xe_pci_remove(struct pci_dev *pdev)
 	xe_pm_fini(xe);
 }
 
-#ifdef __linux__
 /*
  * Probe the PCI device, initialize various parts of the driver.
  *
@@ -833,6 +832,7 @@ static int xe_pci_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 
 	xe_configfs_check_device(pdev);
 
+#ifdef __linux__
 	if (desc->require_force_probe && !id_forced(pdev->device)) {
 		dev_info(&pdev->dev,
 			 "Your graphics device %04x is not officially supported\n"
@@ -850,6 +850,7 @@ static int xe_pci_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 			 pdev->vendor, pdev->device);
 		return -ENODEV;
 	}
+#endif
 
 	if (xe_display_driver_probe_defer(pdev))
 		return -EPROBE_DEFER;
@@ -942,6 +943,7 @@ err_driver_cleanup:
 	return err;
 }
 
+#ifdef __linux__
 static void xe_pci_shutdown(struct pci_dev *pdev)
 {
 	xe_device_shutdown(pdev_to_xe_device(pdev));
