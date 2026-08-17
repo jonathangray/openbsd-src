@@ -1565,8 +1565,6 @@ static void xe_ttm_bo_release_notify(struct ttm_buffer_object *ttm_bo)
 
 static void xe_ttm_bo_delete_mem_notify(struct ttm_buffer_object *ttm_bo)
 {
-	STUB();
-#ifdef notyet
 	struct xe_bo *bo = ttm_to_xe_bo(ttm_bo);
 
 	if (!xe_bo_is_xe_bo(ttm_bo))
@@ -1583,12 +1581,15 @@ static void xe_ttm_bo_delete_mem_notify(struct ttm_buffer_object *ttm_bo)
 		struct xe_ttm_tt *xe_tt = container_of(ttm_bo->ttm,
 						       struct xe_ttm_tt, ttm);
 
+#ifdef notyet
 		dma_buf_unmap_attachment(ttm_bo->base.import_attach, ttm_bo->sg,
 					 DMA_BIDIRECTIONAL);
+#else
+		STUB();
+#endif
 		ttm_bo->sg = NULL;
 		xe_tt->sg = NULL;
 	}
-#endif
 }
 
 static void xe_ttm_bo_purge(struct ttm_buffer_object *ttm_bo, struct ttm_operation_ctx *ctx)
