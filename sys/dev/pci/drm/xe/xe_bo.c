@@ -2015,6 +2015,121 @@ out:
 	return ret;
 }
 
+#endif /* __linux__ */
+
+int
+xe_bo_cpu_fault(struct uvm_faultinfo *ufi, vaddr_t vaddr, vm_page_t *pps,
+    int npages, int centeridx, vm_fault_t fault_type,
+    vm_prot_t access_type, int flags)
+{
+	STUB();
+	return 0;
+#ifdef notyet
+	struct uvm_object *uobj = ufi->entry->object.uvm_obj;
+	struct ttm_buffer_object *tbo = (struct ttm_buffer_object *)uobj;
+	struct drm_device *ddev = tbo->base.dev;
+	struct xe_device *xe = to_xe_device(ddev);
+	struct xe_bo *bo = ttm_to_xe_bo(tbo);
+	bool needs_rpm = bo->flags & XE_BO_FLAG_VRAM_MASK;
+	bool retry_after_wait = false;
+	struct xe_validation_ctx ctx;
+	struct drm_exec exec;
+	vm_fault_t ret;
+	int err = 0;
+	int idx;
+
+	if (xe_device_wedged(xe) || !drm_dev_enter(&xe->drm, &idx)) {
+#ifdef notyet
+		return ttm_bo_vm_dummy_page(vmf, vmf->vma->vm_page_prot);
+#endif
+		STUB();
+		return 0;
+	}
+
+	ret = xe_bo_cpu_fault_fastpath(vmf, xe, bo, needs_rpm);
+	if (ret != VM_FAULT_RETRY)
+		goto out;
+
+	if (fault_flag_allow_retry_first(vmf->flags)) {
+		if (vmf->flags & FAULT_FLAG_RETRY_NOWAIT)
+			goto out;
+		retry_after_wait = true;
+		xe_bo_get(bo);
+		mmap_read_unlock(vmf->vma->vm_mm);
+	} else {
+		ret = VM_FAULT_NOPAGE;
+	}
+
+	/*
+	 * The fastpath failed and we were not required to return and retry immediately.
+	 * We're now running in one of two modes:
+	 *
+	 * 1) retry_after_wait == true: The mmap_read_lock() is dropped, and we're trying
+	 * to resolve blocking waits. But we can't resolve the fault since the
+	 * mmap_read_lock() is dropped. After retrying the fault, the aim is that the fastpath
+	 * should succeed. But it may fail since we drop the bo lock.
+	 *
+	 * 2) retry_after_wait == false: The fastpath failed, typically even after
+	 * a retry. Do whatever's necessary to resolve the fault.
+	 *
+	 * This construct is recommended to avoid excessive waits under the mmap_lock.
+	 */
+
+	if (needs_rpm)
+		xe_pm_runtime_get(xe);
+
+	xe_validation_guard(&ctx, &xe->val, &exec, (struct xe_val_flags) {.interruptible = true},
+			    err) {
+		struct ttm_operation_ctx tctx = {
+			.interruptible = true,
+			.no_wait_gpu = false,
+			.gfp_retry_mayfail = retry_after_wait,
+		};
+
+		err = drm_exec_lock_obj(&exec, &tbo->base);
+		drm_exec_retry_on_contention(&exec);
+		if (err)
+			break;
+
+		if (xe_ttm_bo_is_imported(tbo)) {
+			err = -EFAULT;
+			drm_dbg(&xe->drm, "CPU trying to access an imported buffer object.\n");
+			break;
+		}
+
+		err = xe_bo_fault_migrate(bo, &tctx, &exec);
+		if (err) {
+			drm_exec_retry_on_contention(&exec);
+			xe_validation_retry_on_oom(&ctx, &err);
+			break;
+		}
+
+		err = xe_bo_wait_usage_kernel(bo, &tctx);
+		if (err)
+			break;
+
+		if (!retry_after_wait)
+			ret = __xe_bo_cpu_fault(vmf, xe, bo);
+	}
+	/* if retry_after_wait == true, we *must* return VM_FAULT_RETRY. */
+	if (err && !retry_after_wait)
+		ret = xe_err_to_fault_t(err);
+
+	if (needs_rpm)
+		xe_pm_runtime_put(xe);
+
+	if (retry_after_wait)
+		xe_bo_put(bo);
+out:
+	drm_dev_exit(idx);
+
+	return ret;
+#endif
+}
+
+#ifdef __linux__
+
+
 static int xe_bo_vm_access(struct vm_area_struct *vma, unsigned long addr,
 			   void *buf, int len, int write)
 {
@@ -2060,7 +2175,8 @@ int xe_bo_read(struct xe_bo *bo, u64 offset, void *dst, int size)
 #endif
 }
 
-#ifdef notyet
+
+#ifdef __linux__
 
 static const struct vm_operations_struct xe_gem_vm_ops = {
 	.fault = xe_bo_cpu_fault,
@@ -2069,6 +2185,32 @@ static const struct vm_operations_struct xe_gem_vm_ops = {
 	.access = xe_bo_vm_access,
 };
 
+#else
+
+void
+xe_bo_cpu_vm_reference(struct uvm_object *uobj)
+{
+	struct ttm_buffer_object *bo = (struct ttm_buffer_object *)uobj;
+
+	drm_gem_object_get(&bo->base);
+}
+
+void
+xe_bo_cpu_vm_detach(struct uvm_object *uobj)
+{
+	struct ttm_buffer_object *bo = (struct ttm_buffer_object *)uobj;
+
+	drm_gem_object_put(&bo->base);
+}
+
+static const struct uvm_pagerops xe_gem_vm_ops = {
+	.pgo_fault = xe_bo_cpu_fault,
+	.pgo_reference = xe_bo_cpu_vm_reference,
+	.pgo_detach = xe_bo_cpu_vm_detach
+};
+
+#endif
+
 static const struct drm_gem_object_funcs xe_gem_object_funcs = {
 	.free = xe_gem_object_free,
 	.close = xe_gem_object_close,
@@ -2076,8 +2218,6 @@ static const struct drm_gem_object_funcs xe_gem_object_funcs = {
 	.export = xe_gem_prime_export,
 	.vm_ops = &xe_gem_vm_ops,
 };
-
-#endif /* notyet */
 
 /**
  * xe_bo_alloc - Allocate storage for a struct xe_bo
@@ -2143,9 +2283,6 @@ struct xe_bo *xe_bo_init_locked(struct xe_device *xe, struct xe_bo *bo,
 				u32 flags, struct dma_buf *dma_buf,
 				struct drm_exec *exec)
 {
-	STUB();
-	return ERR_PTR(-ENOSYS);
-#ifdef notyet
 	struct ttm_operation_ctx ctx = {
 		.interruptible = true,
 		.no_wait_gpu = false,
@@ -2285,7 +2422,6 @@ struct xe_bo *xe_bo_init_locked(struct xe_device *xe, struct xe_bo *bo,
 		ttm_bo_move_to_lru_tail_unlocked(&bo->ttm);
 
 	return bo;
-#endif
 }
 
 static int __xe_bo_fixed_placement(struct xe_device *xe,
