@@ -274,6 +274,8 @@ struct xe_device {
 
 	struct task burner_task;
 	int burner_fblank;
+
+	struct backlight_device *backlight;
 #endif
 	/** @drm: drm device */
 	struct drm_device drm;

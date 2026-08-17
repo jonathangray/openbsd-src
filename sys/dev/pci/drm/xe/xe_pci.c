@@ -358,7 +358,7 @@ __diag_pop();
  * and subvendor IDs, we need it to come before the more general IVB
  * PCI ID matches, otherwise we'll use the wrong info struct above.
  */
-static const struct pci_device_id pciidlist[] = {
+const struct pci_device_id pciidlist[] = {
 	INTEL_TGL_IDS(INTEL_VGA_DEVICE, &tgl_desc),
 	INTEL_RKL_IDS(INTEL_VGA_DEVICE, &rkl_desc),
 	INTEL_ADLS_IDS(INTEL_VGA_DEVICE, &adl_s_desc),
@@ -432,7 +432,7 @@ static bool id_blocked(u16 device_id)
 
 #endif /* __linux__ */
 
-static const struct xe_subplatform_desc *
+const struct xe_subplatform_desc *
 find_subplatform(const struct xe_device *xe, const struct xe_device_desc *desc)
 {
 	const struct xe_subplatform_desc *sp;
@@ -574,7 +574,7 @@ static void handle_gmdid(struct xe_device *xe,
  * Initialize device info content that only depends on static driver_data
  * passed to the driver at probe time from PCI ID table.
  */
-static int xe_info_init_early(struct xe_device *xe,
+int xe_info_init_early(struct xe_device *xe,
 			      const struct xe_device_desc *desc,
 			      const struct xe_subplatform_desc *subplatform_desc)
 {
@@ -823,7 +823,7 @@ static void xe_pci_remove(struct pci_dev *pdev)
  * caller. Therefore there is no consequence on those specific callers when
  * function error injection skips the whole function.
  */
-static int xe_pci_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
+int xe_pci_probe(struct pci_dev *pdev, const struct pci_device_id *ent)
 {
 	const struct xe_device_desc *desc = (const void *)ent->driver_data;
 	const struct xe_subplatform_desc *subplatform_desc;
