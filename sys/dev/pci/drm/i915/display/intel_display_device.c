@@ -1519,10 +1519,6 @@ probe_gmdid_display(struct intel_display *display, struct intel_display_ip_ver *
 	void __iomem *addr;
 	u32 val;
 	int i;
-	int mmio_bar, mmio_size, mmio_type;
-	bus_space_tag_t bst;
-	bus_space_handle_t bsh;
-	bus_size_t memsize;
 
 #ifdef __linux__
 	addr = pci_iomap_range(pdev, 0, i915_mmio_reg_offset(GMD_ID_DISPLAY), sizeof(u32));
