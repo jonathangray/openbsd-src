@@ -427,6 +427,7 @@ struct xe_device {
 		size_t size;
 		/** @mmio.regs: pointer to MMIO space for device */
 		void __iomem *regs;
+		bus_addr_t base;
 	} mmio;
 
 	/** @mem: memory info for device */

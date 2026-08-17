@@ -105,13 +105,25 @@ int xe_mmio_probe_early(struct xe_device *xe)
 	 * The first 16MB of the BAR, belong to the root tile, and include:
 	 * registers (0-4MB), reserved space (4MB-8MB) and GGTT (8MB-16MB).
 	 */
-	STUB();
-	return -ENOSYS;
-#ifdef notyet
+#ifdef __linux__
 	xe->mmio.size = pci_resource_len(pdev, GTTMMADR_BAR);
 	xe->mmio.regs = pci_iomap(pdev, GTTMMADR_BAR, 0);
 	if (!xe->mmio.regs) {
 		drm_err(&xe->drm, "failed to map registers\n");
+		return -EIO;
+	}
+#else
+	int mmio_type = pci_mapreg_type(xe->pc, xe->tag, 0x10);
+	if (pci_mapreg_map(xe->pa, 0x10, mmio_type, BUS_SPACE_MAP_LINEAR,
+	    &xe->vga_regs->bst, &xe->vga_regs->bsh,
+	    &xe->mmio.base, &xe->mmio.size, 0)) {
+		drm_err(&xe->drm, "failed to map registers\n");
+		return -EIO;
+	}
+	xe->mmio.regs = bus_space_vaddr(xe->vga_regs->bst,
+	    xe->vga_regs->bsh);
+	if (xe->mmio.regs == NULL) {
+		drm_err(&xe->drm, "failed to vmap registers\n");
 		return -EIO;
 	}
 #endif

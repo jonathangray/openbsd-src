@@ -1784,56 +1784,6 @@ xedrm_attach(struct device *parent, struct device *self, void *aux)
 		return;
 	}
 
-
-	display = intel_display_device_probe(dev->pdev);
-	if (IS_ERR(display)) {
-		printf("%s: display probe failed\n", xe->sc_dev.dv_xname);
-		return;
-	}
-
-	xe->display = display;
-
-	mmio_bar = (GRAPHICS_VER(xe) == 2) ? 0x14 : 0x10;
-
-	/* from intel_uncore_setup_mmio() */
-
-	/*
-	 * Before gen4, the registers and the GTT are behind different BARs.
-	 * However, from gen4 onwards, the registers and the GTT are shared
-	 * in the same BAR, so we want to restrict this ioremap from
-	 * clobbering the GTT which we want ioremap_wc instead. Fortunately,
-	 * the register BAR remains the same size for all the earlier
-	 * generations up to Ironlake.
-	 * For dgfx chips register range is expanded to 4MB, and this larger
-	 * range is also used for integrated gpus beginning with Meteor Lake.
-	 */
-	if (IS_DGFX(xe) || GRAPHICS_VERx100(xe) >= 1270)
-		mmio_size = 4 * 1024 * 1024;
-	else if (GRAPHICS_VER(xe) >= 5)
-		mmio_size = 2 * 1024 * 1024;
-	else
-		mmio_size = 512 * 1024;
-
-	mmio_type = pci_mapreg_type(pa->pa_pc, pa->pa_tag, mmio_bar);
-	if (pci_mapreg_map(pa, mmio_bar, mmio_type, BUS_SPACE_MAP_LINEAR,
-	    &xe->vga_regs->bst, &xe->vga_regs->bsh,
-	    &xe->vga_regs->base, &xe->vga_regs->size, mmio_size)) {
-		printf("%s: can't map registers\n",
-		    xe->sc_dev.dv_xname);
-		return;
-	}
-#ifdef notyet
-	xe->uncore.regs = bus_space_vaddr(xe->vga_regs->bst,
-	     xe->vga_regs->bsh);
-	if (xe->uncore.regs == NULL) {
-		printf("%s: bus_space_vaddr registers failed\n",
-		    xe->sc_dev.dv_xname);
-		return;
-	}
-#else
-	printf("%s XXX map stolen\n", __func__);
-#endif
-
 	if (pci_intr_map_msi(pa, &xe->ih) != 0 &&
 	    pci_intr_map(pa, &xe->ih) != 0) {
 		printf("%s: couldn't map interrupt\n",
