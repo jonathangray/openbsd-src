@@ -1115,4 +1115,15 @@ void xe_unregister_pci_driver(void)
 #if IS_ENABLED(CONFIG_DRM_XE_KUNIT_TEST)
 #include "tests/xe_pci.c"
 #endif
-#endif /* __linux__ */
+
+#else /* !__linux__ */
+
+int xe_register_pci_driver(void)
+{
+	return 0;
+}
+
+void xe_unregister_pci_driver(void)
+{
+}
+#endif /* !__linux__ */

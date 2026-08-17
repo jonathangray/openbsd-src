@@ -1884,7 +1884,7 @@ xedrm_forcedetach(struct xe_device *dev_priv)
 #endif
 }
 
-extern int __init xe_init(void);
+extern int __init xedrm_init(void);
 
 void
 xedrm_attachhook(struct device *self)
@@ -1896,7 +1896,7 @@ xedrm_attachhook(struct device *self)
 	int orientation_quirk;
 
 	if (xedrm_refcnt == 0) {
-		xe_init();
+		xedrm_init();
 	}
 	xedrm_refcnt++;
 

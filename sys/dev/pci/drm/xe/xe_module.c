@@ -148,7 +148,7 @@ static void xe_call_exit_func(const struct init_funcs *func)
 		func->exit();
 }
 
-static int __init xe_init(void)
+int __init xedrm_init(void)
 {
 	int err, i;
 
