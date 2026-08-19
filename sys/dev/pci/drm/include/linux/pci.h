@@ -1,4 +1,4 @@
-/*	$OpenBSD: pci.h,v 1.22 2026/07/27 02:24:44 jsg Exp $	*/
+/*	$OpenBSD: pci.h,v 1.23 2026/08/19 01:34:10 jsg Exp $	*/
 /*
  * Copyright (c) 2015 Mark Kettenis
  *

@@ -1,4 +1,4 @@
-/*	$OpenBSD: drm_linux.c,v 1.144 2026/07/27 02:24:44 jsg Exp $	*/
+/*	$OpenBSD: drm_linux.c,v 1.145 2026/08/19 01:34:09 jsg Exp $	*/
 /*
  * Copyright (c) 2013 Jonathan Gray <jsg@openbsd.org>
  * Copyright (c) 2015, 2016 Mark Kettenis <kettenis@openbsd.org>

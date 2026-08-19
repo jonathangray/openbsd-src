@@ -31,7 +31,7 @@
 
 *******************************************************************************/
 
-/* $OpenBSD: if_em_hw.c,v 1.124 2025/07/14 23:49:08 jsg Exp $ */
+/* $OpenBSD: if_em_hw.c,v 1.129 2026/08/14 07:21:33 jsg Exp $ */
 /*
  * if_em_hw.c Shared functions for accessing and configuring the MAC
  */

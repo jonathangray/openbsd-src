@@ -1,4 +1,4 @@
-/*	$OpenBSD: completion.h,v 1.10 2024/01/06 09:33:08 kettenis Exp $	*/
+/*	$OpenBSD: completion.h,v 1.11 2026/08/19 01:34:10 jsg Exp $	*/
 /*
  * Copyright (c) 2015, 2018 Mark Kettenis
  *

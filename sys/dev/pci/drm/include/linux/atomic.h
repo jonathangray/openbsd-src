@@ -1,4 +1,4 @@
-/* $OpenBSD: atomic.h,v 1.33 2026/03/09 23:58:03 jsg Exp $ */
+/* $OpenBSD: atomic.h,v 1.34 2026/08/19 01:34:10 jsg Exp $ */
 /**
  * \file drm_atomic.h
  * Atomic operations used in the DRM which may or may not be provided by the OS.
