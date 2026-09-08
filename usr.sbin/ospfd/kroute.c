@@ -1,4 +1,4 @@
-/*	$OpenBSD: kroute.c,v 1.118 2025/01/01 13:44:52 anton Exp $ */
+/*	$OpenBSD: kroute.c,v 1.121 2026/08/31 08:57:41 claudio Exp $ */
 
 /*
  * Copyright (c) 2004 Esben Norby <norby@openbsd.org>
@@ -79,7 +79,7 @@ int	kr_delete_fib(struct kroute_node *);
 
 struct kroute_node	*kroute_find(in_addr_t, u_int8_t, u_int8_t);
 struct kroute_node	*kroute_matchgw(struct kroute_node *, struct in_addr);
-int			 kroute_insert(struct kroute_node *);
+void			 kroute_insert(struct kroute_node *);
 int			 kroute_remove(struct kroute_node *);
 void			 kroute_clear(void);
 
@@ -250,16 +250,29 @@ kr_change_fib(struct kroute_node *kr, struct kroute *kroute, int krcount,
 					break;
 			}
 
-			if (kn != NULL)
-				/* nexthop already present, skip it */
+			if (kn != NULL) {
+				uint16_t label;
+
+				/* nexthop already present, just change it */
+				kn->r.flags = kroute[i].flags |
+				    F_OSPFD_INSERTED;
+				kn->r.ext_tag = kroute[i].ext_tag;
+				label = kn->r.rtlabel;
+				rtlabel_unref(kn->r.rtlabel);
+				kn->r.rtlabel = rtlabel_tag2id(kn->r.ext_tag);
+				rtlabel_ref(kn->r.rtlabel);
+
+				/* update if label changed */ 
+				if (kn->r.rtlabel != label) {
+					if (send_rtmsg(kr_state.fd, RTM_CHANGE,
+					    &kn->r) == -1)
+						return (-1);
+				}
 				continue;
+			}
 		} else
 			/* modify first entry */
 			kn = kr;
-
-		/* send update */
-		if (send_rtmsg(kr_state.fd, action, &kroute[i]) == -1)
-			return (-1);
 
 		/* create new entry unless we are changing the first entry */
 		if (action == RTM_ADD)
@@ -269,18 +282,21 @@ kr_change_fib(struct kroute_node *kr, struct kroute *kroute, int krcount,
 		kn->r.prefix.s_addr = kroute[i].prefix.s_addr;
 		kn->r.prefixlen = kroute[i].prefixlen;
 		kn->r.nexthop.s_addr = kroute[i].nexthop.s_addr;
-		kn->r.flags = kroute[i].flags | F_OSPFD_INSERTED;
 		kn->r.priority = kr_state.fib_prio;
+
+		kn->r.flags = kroute[i].flags | F_OSPFD_INSERTED;
 		kn->r.ext_tag = kroute[i].ext_tag;
 		rtlabel_unref(kn->r.rtlabel);	/* for RTM_CHANGE */
-		kn->r.rtlabel = kroute[i].rtlabel;
+		kn->r.rtlabel = rtlabel_tag2id(kn->r.ext_tag);
+		rtlabel_ref(kn->r.rtlabel);
 
 		if (action == RTM_ADD)
-			if (kroute_insert(kn) == -1) {
-				log_debug("kr_update_fib: cannot insert %s",
-				    inet_ntoa(kn->r.nexthop));
-				free(kn);
-			}
+			kroute_insert(kn);
+
+		/* send update */
+		if (send_rtmsg(kr_state.fd, action, &kn->r) == -1)
+			return (-1);
+
 		action = RTM_ADD;
 	}
 	return  (0);
@@ -291,8 +307,6 @@ kr_change(struct kroute *kroute, int krcount)
 {
 	struct kroute_node	*kr;
 	int			 action = RTM_ADD;
-
-	kroute->rtlabel = rtlabel_tag2id(kroute->ext_tag);
 
 	kr = kroute_find(kroute->prefix.s_addr, kroute->prefixlen,
 	    kr_state.fib_prio);
@@ -470,35 +484,35 @@ kr_show_route(struct imsg *imsg)
 	struct kroute_node	*kn;
 	int			 flags;
 	struct in_addr		 addr;
+	uint32_t		 type;
+	pid_t			 pid;
 
-	switch (imsg->hdr.type) {
+	type = imsg_get_type(imsg);
+	pid = imsg_get_pid(imsg);
+	switch (type) {
 	case IMSG_CTL_KROUTE:
-		if (imsg->hdr.len != IMSG_HEADER_SIZE + sizeof(flags)) {
-			log_warnx("kr_show_route: wrong imsg len");
+		if (imsg_get_data(imsg, &flags, sizeof(flags)) == -1) {
+			log_warnx("bad CTL_KROUTE imsg received");
 			return;
 		}
-		memcpy(&flags, imsg->data, sizeof(flags));
 		RB_FOREACH(kr, kroute_tree, &krt)
 			if (!flags || kr->r.flags & flags) {
 				kn = kr;
 				do {
 					main_imsg_compose_ospfe(IMSG_CTL_KROUTE,
-					    imsg->hdr.pid,
-					    &kn->r, sizeof(kn->r));
+					    pid, &kn->r, sizeof(kn->r));
 				} while ((kn = kn->next) != NULL);
 			}
 		break;
 	case IMSG_CTL_KROUTE_ADDR:
-		if (imsg->hdr.len != IMSG_HEADER_SIZE +
-		    sizeof(struct in_addr)) {
-			log_warnx("kr_show_route: wrong imsg len");
+		if (imsg_get_data(imsg, &addr, sizeof(addr)) == -1) {
+			log_warnx("bad CTL_KROUTE_ADDR imsg received");
 			return;
 		}
-		memcpy(&addr, imsg->data, sizeof(addr));
 		kr = NULL;
 		kr = kroute_match(addr.s_addr);
 		if (kr != NULL)
-			main_imsg_compose_ospfe(IMSG_CTL_KROUTE, imsg->hdr.pid,
+			main_imsg_compose_ospfe(IMSG_CTL_KROUTE, pid,
 			    &kr->r, sizeof(kr->r));
 		break;
 	default:
@@ -506,7 +520,7 @@ kr_show_route(struct imsg *imsg)
 		break;
 	}
 
-	main_imsg_compose_ospfe(IMSG_CTL_END, imsg->hdr.pid, NULL, 0);
+	main_imsg_compose_ospfe(IMSG_CTL_END, pid, NULL, 0);
 }
 
 void
@@ -746,7 +760,7 @@ kroute_matchgw(struct kroute_node *kr, struct in_addr nh)
 	return (NULL);
 }
 
-int
+void
 kroute_insert(struct kroute_node *kr)
 {
 	struct kroute_node	*krm, *krh;
@@ -768,7 +782,7 @@ kroute_insert(struct kroute_node *kr)
 	if (!(kr->r.flags & F_KERNEL)) {
 		/* don't validate or redistribute ospf route */
 		kr->r.flags &= ~F_DOWN;
-		return (0);
+		return;
 	}
 
 	if (kif_validate(kr->r.ifindex))
@@ -777,7 +791,6 @@ kroute_insert(struct kroute_node *kr)
 		kr->r.flags |= F_DOWN;
 
 	kr_redistribute(krh);
-	return (0);
 }
 
 int
@@ -1094,8 +1107,8 @@ void
 if_newaddr(u_short ifindex, struct sockaddr_in *ifa, struct sockaddr_in *mask,
     struct sockaddr_in *brd)
 {
-	struct kif_node 	*kif;
-	struct kif_addr 	*ka;
+	struct kif_node		*kif;
+	struct kif_addr		*ka;
 	struct ifaddrchange	 ifn;
 
 	if (ifa == NULL || ifa->sin_family != AF_INET)
@@ -1129,7 +1142,7 @@ void
 if_deladdr(u_short ifindex, struct sockaddr_in *ifa, struct sockaddr_in *mask,
     struct sockaddr_in *brd)
 {
-	struct kif_node 	*kif;
+	struct kif_node		*kif;
 	struct kif_addr		*ka, *nka;
 	struct ifaddrchange	 ifc;
 

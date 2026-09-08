@@ -1,5 +1,5 @@
 #!/bin/ksh
-#	$OpenBSD: fw_update.sh,v 1.67 2026/07/19 23:33:16 afresh1 Exp $
+#	$OpenBSD: fw_update.sh,v 1.70 2026/09/05 17:22:52 afresh1 Exp $
 #
 # Copyright (c) 2021,2023 Andrew Hewus Fresh <afresh1@openbsd.org>
 #
@@ -19,9 +19,13 @@ set -o errexit -o pipefail -o nounset -o noclobber -o noglob
 set +o monitor
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 
-CFILE=SHA256.sig
+CFILE=SHA256
 DESTDIR=${DESTDIR:-}
 FWPATTERNS="${DESTDIR}/usr/share/misc/firmware_patterns"
+
+# Size are in KiB
+integer MAX_CFILE_SIZE=1024
+integer MAX_FIRMWARE_SIZE=1048576
 
 unset DMESG
 unset FWURL
@@ -67,7 +71,8 @@ cleanup() {
 	[ "${LOCKPID:-}" ] && kill -TERM -"$LOCKPID" 2>/dev/null
 	[ "${FWPKGTMP:-}" ] && rm -rf "$FWPKGTMP"
 	"$REMOVE_LOCALSRC" && rm -rf "$LOCALSRC"
-	[ -e "$CFILE" ] && [ ! -s "$CFILE" ] && rm -f "$CFILE"
+	[ -e "$CFILE" ] && rm -f "$CFILE"
+	[ -e "$CFILE.sig" ] && [ ! -s "$CFILE.sig" ] && rm -f "$CFILE.sig"
 }
 trap cleanup EXIT
 
@@ -103,16 +108,36 @@ spin() {
 
 fetch() {
 	local _src="${FWURL}/${1##*/}" _dst=$1 _user=_file _exit _error=''
-	local _ftp_errors="$FD_DIR/ftp_errors"
+	local _dst_dir=${_dst%/*} _ftp_errors="$FD_DIR/ftp_errors"
+	integer _file_limit=$MAX_FIRMWARE_SIZE _free_space=0
 	rm -f "$_ftp_errors"
+
+	[ "$_dst_dir" = "$_dst" ] && _dst_dir=.
+	[ "${_dst##*/}" = "${CFILE##*/}.sig" ] && _file_limit=$MAX_CFILE_SIZE
+	_free_space=$(df -Pk "$_dst_dir" |
+	     sed -nE 's/^([^ ]+ +){3}([0-9]+) .*$/\2/p')
+	if ((_free_space <= 0)); then
+		warn "Cannot determine free space for $_dst"
+		return 2
+	fi
+	# only allow up to half the free space per file
+	((_free_space/2 < _file_limit)) &&
+	    _file_limit=$((_free_space/2))
 
 	# The installer uses a limited doas(1) as a tiny su(1)
 	set -o monitor # make sure ftp gets its own process group
 	(
+	# ulimit -f takes blocks
+	ulimit -f "$(( _file_limit * 2 ))"
 	_flags=-vm
 	case "$VERBOSE" in
 		0|1) _flags=-VM ; exec 2>"$_ftp_errors" ;;
 		  2) _flags=-Vm ;;
+	esac
+
+	case "$_src" in
+		*"'"*)  warn "Bad URL: $_src"
+			exit 1
 	esac
 
 	if ! "$DROP_PRIVS"; then
@@ -200,12 +225,12 @@ check_cfile() {
 fetch_cfile() {
 	if "$DOWNLOAD"; then
 		set +o noclobber # we want to get the latest CFILE
-		fetch "$CFILE" || return 1
+		fetch "$CFILE.sig" || return 1
 		set -o noclobber
-		signify -qVep "$FWPUB_KEY" -x "$CFILE" -m /dev/null \
+		signify -qVep "$FWPUB_KEY" -x "$CFILE.sig" -m "$CFILE" \
 		    2>&"$WARN_FD" || {
 		        warn "Signature check of SHA256.sig failed"
-		        rm -f "$CFILE"
+		        rm -f "$CFILE.sig"
 			return 1
 		    }
 	elif [ ! -e "$CFILE" ]; then
@@ -281,7 +306,7 @@ _devices_in_dmesg() {
 
 firmware_filename() {
 	check_cfile || return $?
-	sed -n "s/.*(\($1-firmware-.*\.tgz\)).*/\1/p" "$CFILE" | sed '$!d'
+	sed -n "s/.*(\($1-firmware-[[:alnum:]_.]*\.tgz\)).*/\1/p" "$CFILE" | sed '$!d'
 }
 
 firmware_devicename() {
@@ -342,7 +367,7 @@ EOL
 
 available_firmware() {
 	check_cfile || return $?
-	sed -n 's/.*(\(.*\)-firmware.*/\1/p' "$CFILE"
+	sed -n 's/.*(\([a-z]*\)-firmware-[[:alnum:]_.]*\.tgz).*/\1/p' "$CFILE"
 }
 
 installed_firmware() {
@@ -517,7 +542,7 @@ set_fw_paths() {
 
 	FWURL=${FWURL%%+(/)}
 
-	# TODO: Would it be better to use the untrusted comment in CFILE?
+	# TODO: Would it be better to use the untrusted comment in CFILE.sig?
 	_version=${_version%.*}${_version#*.}
 	FWPUB_KEY=${DESTDIR}/etc/signify/openbsd-${_version}-fw.pub
 }
@@ -863,6 +888,7 @@ for f in "${add[@]}" _update_ "${update[@]}"; do
 
 				"$pending_status" && echo " failed."
 				status " failed (${f##*/})"
+				rm -f "$f"
 
 				if ((VERBOSE)) && [ -s "$FD_DIR/warn" ]; then
 					cat "$FD_DIR/warn" >&2

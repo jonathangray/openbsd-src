@@ -1,4 +1,4 @@
-/*	$OpenBSD: cms.c,v 1.60 2026/01/24 08:11:26 tb Exp $ */
+/*	$OpenBSD: cms.c,v 1.66 2026/09/07 12:29:27 tb Exp $ */
 /*
  * Copyright (c) 2019 Kristaps Dzonsons <kristaps@bsd.lv>
  *
@@ -25,6 +25,11 @@
 #include <openssl/cms.h>
 
 #include "extern.h"
+
+#define ASN1_TAG_SEQUENCE		0x30	/* X.690, section 8.9 */
+#define ASN1_LENGTH_INDEFINITE		0x80	/* X.690, section 8.1.3.6.1 */
+
+extern int filemode;
 
 static int
 cms_extract_econtent(const char *fn, CMS_ContentInfo *cms, unsigned char **res,
@@ -170,93 +175,54 @@ cms_SignerInfo_check_attributes(const char *fn, const CMS_SignerInfo *si,
 }
 
 static int
-cms_parse_validate_internal(struct cert **out_cert, const char *fn, int talid,
-    const unsigned char *der, size_t len, const ASN1_OBJECT *oid,
-    unsigned char **res, size_t *rsz, time_t *signtime)
+cms_check_SignerInfo(const char *fn, CMS_ContentInfo *cms,
+    const ASN1_OBJECT *oid, struct cert *cert, time_t *signtime)
 {
-	struct cert			*cert = NULL;
-	const unsigned char		*oder;
 	char				 buf[128], obuf[128];
 	const ASN1_OBJECT		*obj, *octype;
 	ASN1_OCTET_STRING		*kid = NULL;
-	CMS_ContentInfo			*cms;
 	long				 version;
-	STACK_OF(X509)			*certs = NULL;
-	STACK_OF(X509_CRL)		*crls = NULL;
 	STACK_OF(CMS_SignerInfo)	*sinfos;
 	CMS_SignerInfo			*si;
 	X509_ALGOR			*pdig, *psig;
 	int				 nid;
-	int				 rc = 0;
-
-	assert(*out_cert == NULL);
-
-	if (rsz != NULL)
-		*rsz = 0;
-	*signtime = 0;
-
-	/* just fail for empty buffers, the warning was printed elsewhere */
-	if (der == NULL)
-		return 0;
-
-	oder = der;
-	if ((cms = d2i_CMS_ContentInfo(NULL, &der, len)) == NULL) {
-		warnx("%s: RFC 6488: failed CMS parse", fn);
-		goto out;
-	}
-	if (der != oder + len) {
-		warnx("%s: %td bytes trailing garbage", fn, oder + len - der);
-		goto out;
-	}
-
-	/*
-	 * The CMS is self-signed with a signing certificate.
-	 * Verify that the self-signage is correct.
-	 */
-	if (!CMS_verify(cms, NULL, NULL, NULL, NULL,
-	    CMS_NO_SIGNER_CERT_VERIFY)) {
-		warnx("%s: CMS verification error", fn);
-		goto out;
-	}
-
-	/* RFC 6488 section 3 verify the CMS */
 
 	/* Should only return NULL if cms is not of type SignedData. */
 	if ((sinfos = CMS_get0_SignerInfos(cms)) == NULL) {
 		if ((obj = CMS_get0_type(cms)) == NULL) {
 			warnx("%s: RFC 6488: missing content-type", fn);
-			goto out;
+			return 0;
 		}
 		OBJ_obj2txt(buf, sizeof(buf), obj, 1);
 		warnx("%s: RFC 6488: no signerInfo in CMS object of type %s",
 		    fn, buf);
-		goto out;
+		return 0;
 	}
 	if (sk_CMS_SignerInfo_num(sinfos) != 1) {
 		warnx("%s: RFC 6488: CMS has multiple signerInfos", fn);
-		goto out;
+		return 0;
 	}
 	si = sk_CMS_SignerInfo_value(sinfos, 0);
 
 	if (!CMS_get_version(cms, &version)) {
 		warnx("%s: Failed to retrieve SignedData version", fn);
-		goto out;
+		return 0;
 	}
 	if (version != 3) {
 		warnx("%s: SignedData version %ld != 3", fn, version);
-		goto out;
+		return 0;
 	}
 	if (!CMS_SignerInfo_get_version(si, &version)) {
 		warnx("%s: Failed to retrieve SignerInfo version", fn);
-		goto out;
+		return 0;
 	}
 	if (version != 3) {
 		warnx("%s: SignerInfo version %ld != 3", fn, version);
-		goto out;
+		return 0;
 	}
 
 	if (!cms_SignerInfo_check_attributes(fn, si, signtime))
-		goto out;
+		return 0;
 
 	/* Check digest and signature algorithms (RFC 7935) */
 	CMS_SignerInfo_get0_algs(si, NULL, NULL, &pdig, &psig);
@@ -266,7 +232,7 @@ cms_parse_validate_internal(struct cert **out_cert, const char *fn, int talid,
 	if (nid != NID_sha256) {
 		warnx("%s: RFC 6488: wrong digest %s, want %s", fn,
 		    nid2str(nid), LN_sha256);
-		goto out;
+		return 0;
 	}
 	X509_ALGOR_get0(&obj, NULL, NULL, psig);
 	nid = OBJ_obj2nid(obj);
@@ -278,7 +244,7 @@ cms_parse_validate_internal(struct cert **out_cert, const char *fn, int talid,
 	    nid != NID_sha256WithRSAEncryption) {
 		warnx("%s: RFC 6488: wrong signature algorithm %s, want %s",
 		    fn, nid2str(nid), LN_rsaEncryption);
-		goto out;
+		return 0;
 	}
 
 	/* RFC 6488 section 2.1.3.1: check the object's eContentType. */
@@ -287,14 +253,14 @@ cms_parse_validate_internal(struct cert **out_cert, const char *fn, int talid,
 	if (obj == NULL) {
 		warnx("%s: RFC 6488 section 2.1.3.1: eContentType: "
 		    "OID object is NULL", fn);
-		goto out;
+		return 0;
 	}
 	if (OBJ_cmp(obj, oid) != 0) {
 		OBJ_obj2txt(buf, sizeof(buf), obj, 1);
 		OBJ_obj2txt(obuf, sizeof(obuf), oid, 1);
 		warnx("%s: RFC 6488 section 2.1.3.1: eContentType: "
 		    "unknown OID: %s, want %s", fn, buf, obuf);
-		goto out;
+		return 0;
 	}
 
 	/* Compare content-type with eContentType */
@@ -313,13 +279,78 @@ cms_parse_validate_internal(struct cert **out_cert, const char *fn, int talid,
 	if (octype == NULL) {
 		warnx("%s: RFC 6488, section 2.1.6.4.1: malformed value "
 		    "for content-type attribute", fn);
-		goto out;
+		return 0;
 	}
 	if (OBJ_cmp(obj, octype) != 0) {
 		OBJ_obj2txt(buf, sizeof(buf), obj, 1);
 		OBJ_obj2txt(obuf, sizeof(obuf), octype, 1);
 		warnx("%s: RFC 6488: eContentType does not match Content-Type "
 		    "OID: %s, want %s", fn, buf, obuf);
+		return 0;
+	}
+
+	if (CMS_SignerInfo_get0_signer_id(si, &kid, NULL, NULL) != 1 ||
+	    kid == NULL) {
+		warnx("%s: RFC 6488: could not extract SKI from SID", fn);
+		return 0;
+	}
+	if (CMS_SignerInfo_cert_cmp(si, cert->x509) != 0) {
+		warnx("%s: RFC 6488: wrong cert referenced by SignerInfo", fn);
+		return 0;
+	}
+
+	return 1;
+}
+
+static int
+cms_parse_validate(struct cert **out_cert, const char *fn, int talid,
+    const unsigned char *der, size_t len, const ASN1_OBJECT *oid,
+    unsigned char **res, size_t *rsz, time_t *signtime)
+{
+	struct cert			*cert = NULL;
+	const unsigned char		*oder;
+	CMS_ContentInfo			*cms = NULL;
+	STACK_OF(X509)			*certs = NULL;
+	STACK_OF(X509_CRL)		*crls = NULL;
+	int				 rc = 0;
+
+	assert(*out_cert == NULL);
+
+	*signtime = 0;
+
+	/* just fail for empty buffers, the warning was printed elsewhere */
+	if (der == NULL)
+		return 0;
+
+	if (len < 2) {
+		warnx("%s: RFC 6488: CMS encoding too short", fn);
+		goto out;
+	}
+	if (der[0] == ASN1_TAG_SEQUENCE && der[1] == ASN1_LENGTH_INDEFINITE) {
+		warnx("%s: RFC 6488: indefinite length encoding disallowed "
+		    "in DER", fn);
+		if (!filemode)
+			goto out;
+	}
+
+	oder = der;
+	if ((cms = d2i_CMS_ContentInfo(NULL, &der, len)) == NULL) {
+		warnx("%s: RFC 6488: failed CMS parse", fn);
+		goto out;
+	}
+	if (der != oder + len) {
+		warnx("%s: %td bytes trailing garbage", fn, oder + len - der);
+		goto out;
+	}
+
+	/*
+	 * The CMS is self-signed with a signing certificate.
+	 * Verify that the self-signage is correct and set up internal
+	 * structs so that the following CMS API calls work correctly.
+	 */
+	if (!CMS_verify(cms, NULL, NULL, NULL, NULL,
+	    CMS_NO_SIGNER_CERT_VERIFY)) {
+		warnx("%s: CMS verification error", fn);
 		goto out;
 	}
 
@@ -350,19 +381,13 @@ cms_parse_validate_internal(struct cert **out_cert, const char *fn, int talid,
 	if (cert == NULL)
 		goto out;
 
+	/* RFC 6488 section 3 verify the CMS */
+	if (!cms_check_SignerInfo(fn, cms, oid, cert, signtime))
+		goto out;
+
 	if (*signtime > cert->notafter)
 		warnx("%s: dating issue: CMS signing-time after X.509 notAfter",
 		    fn);
-
-	if (CMS_SignerInfo_get0_signer_id(si, &kid, NULL, NULL) != 1 ||
-	    kid == NULL) {
-		warnx("%s: RFC 6488: could not extract SKI from SID", fn);
-		goto out;
-	}
-	if (CMS_SignerInfo_cert_cmp(si, cert->x509) != 0) {
-		warnx("%s: RFC 6488: wrong cert referenced by SignerInfo", fn);
-		goto out;
-	}
 
 	if (!cms_extract_econtent(fn, cms, res, rsz))
 		goto out;
@@ -379,22 +404,68 @@ cms_parse_validate_internal(struct cert **out_cert, const char *fn, int talid,
 	return rc;
 }
 
-/*
- * Parse and validate a self-signed CMS message.
- * Conforms to RFC 6488.
- * The eContentType of the message must be an oid object.
- * Return the eContent as a string and set "rsz" to be its length.
- */
-unsigned char *
-cms_parse_validate(struct cert **out_cert, const char *fn, int talid,
-    const unsigned char *der, size_t derlen, const ASN1_OBJECT *oid,
-    size_t *rsz, time_t *st)
+static const struct signed_obj *
+cms_object_from_rtype(const char *fn, enum rtype rtype)
 {
-	unsigned char *res = NULL;
+	switch (rtype) {
+	case RTYPE_ASPA:
+		return aspa_obj();
+	case RTYPE_MFT:
+		return mft_obj();
+	case RTYPE_ROA:
+		return roa_obj();
+	case RTYPE_RSC:
+		return rsc_obj();
+	case RTYPE_SPL:
+		return spl_obj();
+	case RTYPE_TAK:
+		return tak_obj();
+	default:
+		errx(1, "%s: unsupported signed object", fn);
+	}
+}
 
-	if (!cms_parse_validate_internal(out_cert, fn, talid, der, derlen, oid,
-	    &res, rsz, st))
+void *
+signed_object_parse(struct cert **out_cert, const char *fn, enum rtype rtype,
+    int talid, const unsigned char *der, size_t len)
+{
+	const struct signed_obj *sobj;
+	const ASN1_OBJECT *oid;
+	void *obj = NULL;
+	struct cert *cert = NULL;
+	unsigned char *cms = NULL;
+	size_t cmsz = 0;
+	time_t signtime = 0;
+	int rc = 0;
+
+	assert(*out_cert == NULL);
+
+	sobj = cms_object_from_rtype(fn, rtype);
+	oid = sobj->oid();
+
+	if (!cms_parse_validate(&cert, fn, talid, der, len, oid, &cms, &cmsz,
+	    &signtime))
 		return NULL;
 
-	return res;
+	obj = sobj->new(len, signtime);
+	if (!sobj->cert_info(fn, obj, cert))
+		goto out;
+	if (!sobj->parse_econtent(fn, obj, cms, cmsz))
+		goto out;
+	if (!sobj->validate(fn, obj, cert))
+		goto out;
+
+	*out_cert = cert;
+	cert = NULL;
+
+	rc = 1;
+
+ out:
+	if (rc == 0) {
+		sobj->free(obj);
+		obj = NULL;
+	}
+	cert_free(cert);
+	free(cms);
+	return obj;
 }

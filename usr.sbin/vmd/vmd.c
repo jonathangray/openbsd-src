@@ -1,4 +1,4 @@
-/*	$OpenBSD: vmd.c,v 1.179 2026/08/06 14:20:39 dv Exp $	*/
+/*	$OpenBSD: vmd.c,v 1.181 2026/09/04 00:42:30 dv Exp $	*/
 
 /*
  * Copyright (c) 2015 Reyk Floeter <reyk@openbsd.org>
@@ -170,7 +170,7 @@ vmd_dispatch_control(int fd, struct privsep_proc *p, struct imsg *imsg)
 			break;
 		}
 
-		/* Validate curent state of vm */
+		/* Validate current state of vm */
 		if ((vm->vm_state & VM_STATE_SHUTDOWN) &&
 		    (flags & VMOP_FORCE) == 0) {
 				res = EALREADY;
@@ -373,7 +373,8 @@ vmd_dispatch_vmm(int fd, struct privsep_proc *p, struct imsg *imsg)
 		if (vmr.vmr_result) {
 			DPRINTF("%s: forwarding TERMINATE VM for vm id %d",
 			    __func__, vmr.vmr_id);
-			proc_forward_imsg(ps, imsg, PROC_CONTROL, -1);
+			proc_compose_imsg(ps, PROC_CONTROL, type, peer_id, -1,
+			    &vmr, sizeof(vmr));
 		} else {
 			if ((vm = vm_getbyvmid(vmr.vmr_id)) == NULL)
 				break;
