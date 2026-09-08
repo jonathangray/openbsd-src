@@ -453,6 +453,12 @@ struct xe_device *xe_device_create(struct pci_dev *pdev,
 		return xe;
 #endif
 
+#ifdef __OpenBSD__
+	xe->ttm.iot = xe->iot;
+	xe->ttm.memt = xe->bst;
+	xe->ttm.dmat = xe->dmat;
+#endif
+
 	err = ttm_device_init(&xe->ttm, &xe_ttm_funcs, xe->drm.dev,
 			      /*xe->drm.anon_inode->i_mapping*/NULL,
 			      xe->drm.vma_offset_manager, false, false);
