@@ -142,6 +142,16 @@ struct pci_dev {
 
 #define PCI_POSSIBLE_ERROR(r)	((r) == 0xffffffff)
 
+#define PCI_IRQ_MSI	(1 << 0)
+#define PCI_IRQ_MSIX	(1 << 1)
+
+static inline int
+pci_alloc_irq_vectors(struct pci_dev *pdev, unsigned int min, unsigned int max,
+    unsigned int flags)
+{
+	return 0;
+}
+
 static inline int
 pci_read_config_dword(struct pci_dev *pdev, int reg, u32 *val)
 {

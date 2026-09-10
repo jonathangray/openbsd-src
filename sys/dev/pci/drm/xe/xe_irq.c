@@ -755,9 +755,6 @@ int xe_irq_init(struct xe_device *xe)
 
 int xe_irq_install(struct xe_device *xe)
 {
-	STUB();
-	return -ENOSYS;
-#ifdef notyet
 	struct pci_dev *pdev = to_pci_dev(xe->drm.dev);
 	unsigned int irq_flags = PCI_IRQ_MSI;
 	int nvec = 1;
@@ -788,7 +785,6 @@ int xe_irq_install(struct xe_device *xe)
 	xe_irq_postinstall(xe);
 
 	return devm_add_action_or_reset(xe->drm.dev, irq_uninstall, xe);
-#endif
 }
 
 static void xe_irq_msi_synchronize_irq(struct xe_device *xe)
