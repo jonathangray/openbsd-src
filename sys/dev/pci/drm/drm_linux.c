@@ -1252,6 +1252,38 @@ sg_free_table(struct sg_table *table)
 }
 
 int
+sg_alloc_table_from_pages_segment(struct sg_table *table, struct vm_page **pages,
+    unsigned int npages, unsigned int off, unsigned long size,
+    unsigned int max_segs, gfp_t gfp_mask)
+{
+	struct scatterlist *sg;
+	int r, i;
+	unsigned int len;
+
+	r = sg_alloc_table(table, npages, gfp_mask);
+	if (r != 0)
+		return r;
+
+	sg = table->sgl;
+	table->nents = 0;
+	len = PAGE_SIZE - off;
+	for (i = 0; i < npages; i++) {
+		if (i)
+			sg = sg_next(sg);
+		sg_set_page(sg, pages[i], len, off);
+		off = 0;
+		table->nents++;
+		size -= len;
+		if (size > PAGE_SIZE)
+			len = PAGE_SIZE;
+		else
+			len = size;
+	}
+
+	return 0;
+}
+
+int
 i2c_master_xfer(struct i2c_adapter *adap, struct i2c_msg *msgs, int num)
 {
 	void *cmd = NULL;

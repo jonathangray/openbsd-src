@@ -59,6 +59,9 @@ sg_next(struct scatterlist *sgl)
 int sg_alloc_table(struct sg_table *, unsigned int, gfp_t);
 void sg_free_table(struct sg_table *);
 
+int sg_alloc_table_from_pages_segment(struct sg_table *, struct vm_page **,
+    unsigned int, unsigned int, unsigned long, unsigned int, gfp_t);
+
 static inline void
 sg_mark_end(struct scatterlist *sgl)
 {
