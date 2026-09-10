@@ -718,6 +718,9 @@ static int xe_irq_msi_request_irqs(struct xe_device *xe)
 		drm_err(&xe->drm, "Failed to request MSI IRQ %d\n", err);
 		return err;
 	}
+#ifdef __OpenBSD__
+	xe->irq_handler = xe_irq_handler(xe);
+#endif
 
 	return 0;
 }

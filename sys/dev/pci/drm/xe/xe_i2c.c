@@ -167,8 +167,6 @@ bool xe_i2c_present(struct xe_device *xe)
 	return xe->i2c && xe->i2c->ep.cookie == XE_I2C_EP_COOKIE_DEVICE;
 }
 
-#ifdef notyet
-
 /**
  * xe_i2c_irq_handler: Handler for I2C interrupts
  * @xe: xe device instance
@@ -183,8 +181,14 @@ void xe_i2c_irq_handler(struct xe_device *xe, u32 master_ctl)
 		return;
 
 	if (master_ctl & I2C_IRQ)
+#ifdef notyet
 		generic_handle_irq_safe(xe->i2c->adapter_irq);
+#else
+		STUB();
+#endif
 }
+
+#ifdef notyet
 
 static int xe_i2c_irq_map(struct irq_domain *h, unsigned int virq,
 			  irq_hw_number_t hw_irq_num)
