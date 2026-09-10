@@ -134,6 +134,9 @@ sg_set_page(struct scatterlist *sgl, struct vm_page *page,
 #define for_each_sgtable_sg(st, iter, i) \
 	for_each_sg((st)->sgl, iter, (st)->orig_nents, i)
 
+#define for_each_sgtable_dma_sg(st, iter, i) \
+	for_each_sg((st)->sgl, iter, (st)->nents, i)
+
 #define for_each_sg_page(sgl, iter, nents, pgoffset) \
   __sg_page_iter_start((iter), (sgl), (nents), (pgoffset)); \
   while (__sg_page_iter_next(iter))
