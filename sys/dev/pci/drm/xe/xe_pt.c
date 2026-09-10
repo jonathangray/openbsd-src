@@ -103,9 +103,6 @@ static void xe_pt_free(struct xe_pt *pt)
 struct xe_pt *xe_pt_create(struct xe_vm *vm, struct xe_tile *tile,
 			   unsigned int level, struct drm_exec *exec)
 {
-	STUB();
-	return ERR_PTR(-ENOSYS);
-#ifdef notyet
 	struct xe_pt *pt;
 	struct xe_bo *bo;
 	u32 bo_flags;
@@ -150,7 +147,6 @@ struct xe_pt *xe_pt_create(struct xe_vm *vm, struct xe_tile *tile,
 err_kfree:
 	xe_pt_free(pt);
 	return ERR_PTR(err);
-#endif
 }
 ALLOW_ERROR_INJECTION(xe_pt_create, ERRNO);
 
