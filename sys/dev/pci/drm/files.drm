@@ -1490,7 +1490,7 @@ attach	apldrm at fdt
 file	dev/pci/drm/apple/apldrm.c				apldrm
 
 
-device	xedrm: drmbase, ttm, wsemuldisplaydev, rasops32, rasops_rotation, firmload, i2cbus, i2c_bitbang, i915soc, i915display
+device	xedrm: drmbase, ttm, wsemuldisplaydev, rasops32, rasops_rotation, firmload, i2cbus, i2c_bitbang, i915soc, i915display, drm_sched
 attach	xedrm at pci
 file	dev/pci/drm/xe/display/ext/i915_irq.c		xedrm
 file	dev/pci/drm/xe/display/ext/i915_utils.c		xedrm

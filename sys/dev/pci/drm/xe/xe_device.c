@@ -1341,6 +1341,9 @@ int xe_pci_probe(struct pci_dev *, const struct pci_device_id *,
  */
 int xedrm_refcnt;
 
+int __init drm_sched_fence_slab_init(void);
+void __exit drm_sched_fence_slab_fini(void);
+
 int	xedrm_wsioctl(void *, u_long, caddr_t, int, struct proc *);
 paddr_t	xedrm_wsmmap(void *, off_t, int);
 int	xedrm_alloc_screen(void *, const struct wsscreen_descr *,
@@ -1801,6 +1804,8 @@ xedrm_attachhook(struct device *self)
 	int orientation_quirk;
 
 	if (xedrm_refcnt == 0) {
+		drm_sched_fence_slab_init();
+
 		xedrm_init();
 	}
 	xedrm_refcnt++;
@@ -1876,6 +1881,8 @@ fail:
 int
 xedrm_detach(struct device *self, int flags)
 {
+	if (xedrm_refcnt == 0)
+		drm_sched_fence_slab_fini();
 	return 0;
 }
 
