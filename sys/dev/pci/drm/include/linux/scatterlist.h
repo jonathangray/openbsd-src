@@ -1,4 +1,4 @@
-/*	$OpenBSD: scatterlist.h,v 1.11 2026/08/19 01:34:10 jsg Exp $	*/
+/*	$OpenBSD: scatterlist.h,v 1.13 2026/09/15 01:24:06 jsg Exp $	*/
 /*
  * Copyright (c) 2013, 2014, 2015 Mark Kettenis
  *

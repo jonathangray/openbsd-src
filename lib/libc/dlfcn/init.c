@@ -1,4 +1,4 @@
-/*	$OpenBSD: init.c,v 1.26 2026/08/31 15:16:21 deraadt Exp $ */
+/*	$OpenBSD: init.c,v 1.28 2026/09/10 03:52:16 deraadt Exp $ */
 /*
  * Copyright (c) 2014,2015 Philip Guenther <guenther@openbsd.org>
  *
@@ -132,22 +132,14 @@ _libc_preinit(int argc, char **argv, char **envp, dl_cb_cb *cb)
 			if (issetugid() == 0 && getenv("LIBC_NOUSERTC"))
 				_timekeep = NULL;
 			break;
-		case AUX_execpath:
+		case AUX_execpath:	/* XXX delete before 2027 */
+		case AUX_openbsd_execpath:
 			_execpath = (void *)aux->au_v;
 			break;
 		}
 	}
 
 #ifndef PIC
-	if (cb == NULL && phdr == NULL && __executable_start != NULL) {
-		/*
-		 * Static non-PIE processes don't get an AUX vector,
-		 * so find the phdrs through the ELF header
-		 */
-		phdr = (void *)((char *)__executable_start +
-		    __executable_start->e_phoff);
-		phnum = __executable_start->e_phnum;
-	}
 	_static_phdr_info.dlpi_phdr = phdr;
 	_static_phdr_info.dlpi_phnum = phnum;
 
