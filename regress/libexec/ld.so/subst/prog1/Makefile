@@ -1,11 +1,11 @@
-# $OpenBSD: Makefile,v 1.4 2026/09/11 22:30:47 kurt Exp $
+# $OpenBSD: Makefile,v 1.7 2026/09/20 22:19:13 kurt Exp $
 
 .include <bsd.obj.mk>
 
 PROG_OBJDIR!=	if [ -d ${.CURDIR}/${__objdir} ]; then \
 			echo "${.CURDIR}/${__objdir}"; \
 		else \
-			echo "${.CURDIR})"; \
+			echo "${.CURDIR}"; \
 		fi
 
 AA_DIR=${.CURDIR}/../libaa
@@ -22,10 +22,10 @@ PROG=		prog1
 SRCS=		main.c
 CPPFLAGS+= 	-I$(AA_DIR)
 LDADD+=		-laa
-LDFLAGS+=	-Wl,-z,origin,-rpath,'$$ORIGIN/$${OSNAME}/$$OSREL/$${PLATFORM}'
+LDFLAGS+=	-Wl,-rpath,'$$ORIGIN/$${OSNAME}/$$OSREL/$${PLATFORM}'
 LDFLAGS+=	-L$(AA_OBJDIR)
 
-REGRESS_TARGETS = test1
+REGRESS_TARGETS = test1 test2
 
 .PHONY: test1 test2
 

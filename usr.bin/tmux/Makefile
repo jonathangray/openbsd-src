@@ -1,4 +1,4 @@
-# $OpenBSD: Makefile,v 1.123 2026/09/08 08:33:10 nicm Exp $
+# $OpenBSD: Makefile,v 1.125 2026/09/21 10:22:31 nicm Exp $
 
 PROG=	tmux
 SRCS=	alerts.c \
@@ -103,7 +103,6 @@ SRCS=	alerts.c \
 	options-table.c \
 	options.c \
 	paste.c \
-	popup.c \
 	proc.c \
 	procname.c \
 	prompt.c \
@@ -153,6 +152,8 @@ CFLAGS += -I${.CURDIR}
 
 LDADD=	-lutil -lcurses -levent -lm
 DPADD=	${LIBUTIL} ${LIBCURSES} ${LIBEVENT} ${LIBM}
+
+DEBUG=	-g
 
 .if "${MACHINE_ARCH}" == "sh"
 screen-redraw.o:
