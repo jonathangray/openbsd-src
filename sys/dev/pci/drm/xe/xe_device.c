@@ -1508,7 +1508,7 @@ xedrm_doswitch(void *v)
 	struct rasops_info *ri = &dev_priv->ro;
 
 	rasops_show_screen(ri, dev_priv->switchcookie, 0, NULL, NULL);
-	drm_client_dev_restore(dev);
+	drm_client_dev_restore(dev, false);
 
 	if (dev_priv->switchcb)
 		(*dev_priv->switchcb)(dev_priv->switchcbarg, 0, 0);
@@ -1525,7 +1525,7 @@ xedrm_enter_ddb(void *v, void *cookie)
 		return;
 
 	rasops_show_screen(ri, cookie, 0, NULL, NULL);
-	drm_client_dev_restore(dev);
+	drm_client_dev_restore(dev, true);
 }
 
 int
@@ -1927,7 +1927,7 @@ xedrm_activate(struct device *self, int act)
 	case DVACT_WAKEUP:
 		xe_pm_resume(dev_priv);
 		rasops_show_screen(ri, ri->ri_active, 0, NULL, NULL);
-		drm_client_dev_restore(dev);
+		drm_client_dev_restore(dev, false);
 		rv = config_suspend(dev->dev, act);
 		break;
 	}
