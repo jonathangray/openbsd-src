@@ -1,4 +1,4 @@
-/* $OpenBSD: scp.c,v 1.276 2026/09/03 16:02:45 job Exp $ */
+/* $OpenBSD: scp.c,v 1.278 2026/10/01 07:10:56 djm Exp $ */
 /*
  * scp - secure remote copy.  This is basically patched BSD rcp which
  * uses ssh to do the data transfer (instead of using rcmd).
@@ -473,6 +473,8 @@ main(int argc, char **argv)
 			throughlocal = 1;
 			break;
 		case 'R':
+			fprintf(stderr, "warning: remote/remote -R copy mode "
+			    "is deprecated and will soon be removed\n");
 			throughlocal = 0;
 			break;
 		case 'o':
@@ -1669,6 +1671,8 @@ sink(int argc, char **argv, const char *src)
 		do {
 			if (atomicio(read, remin, &ch, sizeof(ch)) != sizeof(ch))
 				SCREWUP("lost connection");
+			if (ch == '\0')
+				SCREWUP("nul byte in filename");
 			*cp++ = ch;
 		} while (cp < &buf[sizeof(buf) - 1] && ch != '\n');
 		*cp = 0;

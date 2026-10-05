@@ -1,4 +1,4 @@
-/*	$OpenBSD: bgpd.h,v 1.548 2026/09/21 19:06:16 claudio Exp $ */
+/*	$OpenBSD: bgpd.h,v 1.550 2026/09/25 20:45:41 claudio Exp $ */
 
 /*
  * Copyright (c) 2003, 2004 Henning Brauer <henning@openbsd.org>
@@ -471,6 +471,7 @@ enum capa_codes {
 #define	CAPA_GR_RESTART		0x02
 #define	CAPA_GR_FORWARD		0x04
 #define	CAPA_GR_RESTARTING	0x08
+#define	CAPA_GR_FINISHED	0x10
 #define	CAPA_GR_TIMEMASK	0x0fff
 #define	CAPA_GR_R_FLAG		0x8000
 #define	CAPA_GR_N_FLAG		0x4000
@@ -1203,9 +1204,10 @@ struct filter_peers {
 #define	COMMUNITY_NEIGHBOR_AS		2
 #define	COMMUNITY_LOCAL_AS		3
 
-/* wellknown community definitions */
+/* well-known community definitions */
 #define	COMMUNITY_WELLKNOWN		0xffff
 #define	COMMUNITY_GRACEFUL_SHUTDOWN	0x0000  /* RFC 8326 */
+#define	COMMUNITY_DOWNGRADE		0x000A	/* draft-grow-downgrade */
 #define	COMMUNITY_BLACKHOLE		0x029A	/* RFC 7999 */
 #define	COMMUNITY_NO_EXPORT		0xff01
 #define	COMMUNITY_NO_ADVERTISE		0xff02

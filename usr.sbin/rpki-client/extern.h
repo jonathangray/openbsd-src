@@ -1,4 +1,4 @@
-/*	$OpenBSD: extern.h,v 1.296 2026/09/12 12:46:04 job Exp $ */
+/*	$OpenBSD: extern.h,v 1.300 2026/09/29 21:59:14 rcovelli Exp $ */
 /*
  * Copyright (c) 2019 Kristaps Dzonsons <kristaps@bsd.lv>
  *
@@ -825,15 +825,14 @@ void		 crl_tree_free(struct crl_tree *);
 
 /* Validation of our objects. */
 
-int		 valid_cert(const char *, struct auth *, const struct cert *);
 int		 valid_roa(const char *, struct cert *, struct roa *);
 int		 valid_filehash(int, const char *, size_t);
 int		 valid_hash(unsigned char *, size_t, const char *, size_t);
 int		 valid_filename(const char *, size_t);
 int		 valid_uri(const char *, size_t, const char *);
 int		 valid_origin(const char *, const char *);
-int		 valid_x509(char *, X509_STORE_CTX *, X509 *, struct auth *,
-		    struct crl *, const char **);
+int		 valid_cert(char *, X509_STORE_CTX *, struct cert *,
+		    struct auth *, struct crl *, const char **);
 int		 valid_rsc(const char *, struct cert *, struct rsc *);
 int		 valid_econtent_version(const char *, const ASN1_INTEGER *,
 		    uint64_t);
@@ -1023,6 +1022,10 @@ void		 aspa_print(const struct cert *, const struct aspa *);
 void		 tak_print(const struct cert *, const struct tak *);
 void		 spl_print(const struct cert *, const struct spl *);
 
+/* RTRx */
+
+void		 rtrx_connect(void);
+
 /* Output! */
 
 extern int	 outformats;
@@ -1032,6 +1035,7 @@ extern int	 outformats;
 #define FORMAT_JSON	0x08
 #define FORMAT_OMETRIC	0x10
 #define FORMAT_CCR	0x20
+#define FORMAT_RTRX	0x40
 
 int		 outputfiles(struct validation_data *, struct stats *, int);
 int		 outputheader(FILE *, struct validation_data *, struct stats *);
@@ -1042,6 +1046,7 @@ int		 output_csv(FILE *, struct validation_data *, struct stats *);
 int		 output_json(FILE *, struct validation_data *, struct stats *);
 int		 output_ometric(FILE *, struct validation_data *,
 		    struct stats *);
+int		 output_rtrx(FILE *, struct validation_data *, struct stats *);
 
 /*
  * Canonical Cache Representation

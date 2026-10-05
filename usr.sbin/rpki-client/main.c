@@ -1,4 +1,4 @@
-/*	$OpenBSD: main.c,v 1.313 2026/07/16 03:53:28 tb Exp $ */
+/*	$OpenBSD: main.c,v 1.316 2026/09/30 20:48:11 rcovelli Exp $ */
 /*
  * Copyright (c) 2021 Claudio Jeker <claudio@openbsd.org>
  * Copyright (c) 2019 Kristaps Dzonsons <kristaps@bsd.lv>
@@ -1046,29 +1046,13 @@ main(int argc, char *argv[])
 	RB_INIT(&vd.ccr.vrps);
 	RB_INIT(&vd.ccr.tas);
 
-	/* If started as root, priv-drop to _rpki-client */
-	if (getuid() == 0) {
-		struct passwd *pw;
-
-		pw = getpwnam("_rpki-client");
-		if (!pw)
-			errx(1, "no _rpki-client user to revoke to");
-		if (setgroups(1, &pw->pw_gid) == -1 ||
-		    setresgid(pw->pw_gid, pw->pw_gid, pw->pw_gid) == -1 ||
-		    setresuid(pw->pw_uid, pw->pw_uid, pw->pw_uid) == -1)
-			err(1, "unable to revoke privs");
-	}
 	cachedir = RPKI_PATH_BASE_DIR;
 	outputdir = RPKI_PATH_OUT_DIR;
 	repo_timeout = timeout / 4;
 	skiplistfile = DEFAULT_SKIPLIST_FILE;
 
-	if (pledge("stdio rpath wpath cpath inet fattr dns sendfd recvfd "
-	    "proc exec unveil", NULL) == -1)
-		err(1, "pledge");
-
 	while ((c =
-	    getopt(argc, argv, "0Ab:Bcd:e:fH:jmNnop:P:Rs:S:t:vVx")) != -1)
+	    getopt(argc, argv, "0Ab:Bcd:e:fH:jmNnop:P:rRs:S:t:vVx")) != -1)
 		switch (c) {
 		case '0':
 			excludeas0 = 0;
@@ -1125,6 +1109,9 @@ main(int argc, char *argv[])
 			if (errs)
 				errx(1, "-P: time in seconds %s", errs);
 			break;
+		case 'r':
+			outformats |= FORMAT_RTRX;
+			break;
 		case 'R':
 			rrdpon = 0;
 			break;
@@ -1160,6 +1147,28 @@ main(int argc, char *argv[])
 
 	argv += optind;
 	argc -= optind;
+
+	if (outformats & FORMAT_RTRX) {
+		/* Open RTRx socket before we drop priv */
+		rtrx_connect();
+	}
+
+	/* If started as root, priv-drop to _rpki-client */
+	if (getuid() == 0) {
+		struct passwd *pw;
+
+		pw = getpwnam("_rpki-client");
+		if (!pw)
+			errx(1, "no _rpki-client user to revoke to");
+		if (setgroups(1, &pw->pw_gid) == -1 ||
+		    setresgid(pw->pw_gid, pw->pw_gid, pw->pw_gid) == -1 ||
+		    setresuid(pw->pw_uid, pw->pw_uid, pw->pw_uid) == -1)
+			err(1, "unable to revoke privs");
+	}
+
+	if (pledge("stdio rpath wpath cpath inet fattr dns sendfd recvfd "
+	    "proc exec unveil", NULL) == -1)
+		err(1, "pledge");
 
 	if (!filemode) {
 		if (argc == 1)
@@ -1649,7 +1658,7 @@ main(int argc, char *argv[])
 
 usage:
 	fprintf(stderr,
-	    "usage: rpki-client [-0ABcjmNnoRVvx] [-b sourceaddr] [-d cachedir]"
+	    "usage: rpki-client [-0ABcjmNnoRrVvx] [-b sourceaddr] [-d cachedir]"
 	    " [-e rsync_prog]\n"
 	    "                   [-H fqdn] [-P posix-seconds] [-p threads]"
 	    " [-S skiplist]\n"
