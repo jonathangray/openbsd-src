@@ -1,4 +1,4 @@
-/*	$OpenBSD: extern.h,v 1.300 2026/09/29 21:59:14 rcovelli Exp $ */
+/*	$OpenBSD: extern.h,v 1.310 2026/10/14 14:30:52 job Exp $ */
 /*
  * Copyright (c) 2019 Kristaps Dzonsons <kristaps@bsd.lv>
  *
@@ -137,6 +137,7 @@ struct cert {
 	struct cert_as	*ases;	/* list of AS numbers and ranges */
 	size_t		 num_ases;
 	int		 talid; /* cert is covered by which TAL */
+	int		 issuerid; /* certid of the issuer */
 	int		 certid;
 	unsigned int	 repoid; /* repository of this cert file */
 	char		*path; /* filename without .rrdp and .rsync prefix */
@@ -176,8 +177,8 @@ struct nca_hist {
  * Initially all CA and TA certs are added to this tree.
  * They are removed once they are the issuer of a valid mft.
  */
-struct nonfunc_ca {
-	RB_ENTRY(nonfunc_ca)	 entry;
+struct ca {
+	RB_ENTRY(ca)		 entry;
 	char			*aki;
 	char			*ski;
 	char			*location;
@@ -187,6 +188,10 @@ struct nonfunc_ca {
 	int			 certid;
 	unsigned int		 repoid;
 	int			 talid;
+	enum cert_purpose	 purpose;
+
+	/* non-functional CA handling */
+	int			 nonfunc;
 	time_t			 since;
 	time_t			 last_attempt;
 	unsigned int		 attempts;
@@ -196,8 +201,8 @@ struct nonfunc_ca {
 /*
  * Tree of nonfunc CAs, sorted by certid.
  */
-RB_HEAD(nca_tree, nonfunc_ca);
-RB_PROTOTYPE(nca_tree, nonfunc_ca, entry, ncacmp);
+RB_HEAD(ca_tree, ca);
+RB_PROTOTYPE(ca_tree, ca, entry, certidcmp);
 
 /*
  * The TAL file conforms to RFC 8630.
@@ -289,7 +294,7 @@ struct mft {
 	size_t		 filesz; /* number of filenames */
 	unsigned int	 repoid;
 	int		 talid;
-	int		 certid;
+	int		 issuerid; /* certid of the issuer */
 	int		 seqnum_gap; /* was there a gap compared to prev mft? */
 };
 
@@ -315,6 +320,7 @@ struct roa {
 	struct roa_ip	*ips;	/* IP prefixes */
 	size_t		 num_ips;
 	int		 talid; /* ROAs are covered by which TAL */
+	int		 issuerid; /* certid of the issuer */
 	int		 valid; /* validated resources */
 	time_t		 signtime; /* CMS signing-time attribute */
 	time_t		 expires; /* when the signature path expires */
@@ -330,6 +336,7 @@ struct rscfile {
  */
 struct rsc {
 	int		 talid; /* RSC covered by what TAL */
+			 /* No issuerid. RSC aren't distributed through repos */
 	int		 valid; /* eContent resources covered by EE's 3779? */
 	struct cert_ip	*ips;	/* IP prefixes */
 	size_t		 num_ips;
@@ -358,6 +365,7 @@ struct spl {
 	struct spl_pfx	*prefixes;
 	size_t		 num_prefixes;
 	int		 talid;
+	int		 issuerid; /* certid of the issuer */
 	time_t		 signtime; /* CMS signing-time attribute */
 	time_t		 expires; /* when the certification path expires */
 	int		 valid;
@@ -381,6 +389,7 @@ struct takey {
  */
 struct tak {
 	int		 talid; /* TAK covered by what TAL */
+			 /* No issuerid. The issuer is the TA itself. */
 	struct takey	*current;
 	struct takey	*predecessor;
 	struct takey	*successor;
@@ -394,6 +403,7 @@ struct tak {
 struct aspa {
 	int			 valid; /* contained in issuer auth */
 	int			 talid; /* TAL the ASPA is chained up to */
+	int			 issuerid; /* certid of the issuer */
 	uint32_t		 custasid; /* the customerASID */
 	uint32_t		*providers; /* the providers */
 	size_t			 num_providers;
@@ -533,7 +543,7 @@ struct validation_data {
 	struct brk_tree	brks;
 	struct vap_tree	vaps;
 	struct vsp_tree	vsps;
-	struct nca_tree ncas;
+	struct ca_tree cas;
 	struct ccr ccr;
 };
 
@@ -573,7 +583,7 @@ RB_HEAD(auth_tree, auth);
 
 struct auth	*auth_find(struct auth_tree *, int);
 struct auth	*auth_insert(const char *, struct auth_tree *, struct cert *,
-		    struct auth *);
+		    struct auth *, struct crl *);
 
 enum http_result {
 	HTTP_FAILED,	/* anything else */
@@ -763,7 +773,8 @@ void		 cert_free(struct cert *);
 void		 auth_tree_free(struct auth_tree *);
 struct cert	*cert_parse_ca_or_brk(const char *, const unsigned char *,
 		    size_t);
-struct cert	*cert_parse_ee_cert(const char *, int, X509 *);
+struct cert	*cert_parse_ee_cert(const char *, int, const unsigned char *,
+		    size_t);
 struct cert	*cert_parse_ta(const char *, const unsigned char *, size_t,
 		    const unsigned char *, size_t);
 struct cert	*cert_parse_filemode(const char *, const unsigned char *,
@@ -774,9 +785,10 @@ struct cert	*cert_read(struct ibuf *);
 void		 cert_insert_brks(struct brk_tree *, struct cert *);
 
 void		 nca_history_load(void);
-void		 nca_history_save(struct nca_tree *, time_t);
-int		 nca_skip_sync(struct nca_tree *, const struct cert *);
-void		 nca_tree_remove_cert(struct nca_tree *, int);
+void		 nca_history_save(struct ca_tree *, time_t);
+int		 nca_skip_sync(struct ca *);
+void		 nca_tree_clear_nonfunc(struct ca_tree *, int);
+struct ca	*ca_tree_insert_cert(struct ca_tree *, const struct cert *);
 
 enum rtype	 rtype_from_file_extension(const char *);
 void		 mft_buffer(struct ibuf *, const struct mft *);
@@ -843,6 +855,8 @@ int		 valid_spl(const char *, struct cert *, struct spl *);
 /* Working with CMS. */
 void		*signed_object_parse(struct cert **, const char *, enum rtype,
 		    int, const unsigned char *, size_t);
+enum rtype	 cms_rtype_from_der(const char *, const unsigned char *,
+		    size_t);
 
 /* Work with RFC 3779 IP addresses, prefixes, ranges. */
 
@@ -936,7 +950,7 @@ void		 repo_cleanup(struct filepath_tree *, int);
 int		 repo_check_timeout(int);
 void		 repostats_new_files_inc(struct repo *, const char *);
 void		 repo_stat_inc(struct repo *, int, enum rtype, enum stype);
-void		 repo_stat_add_nca(struct nonfunc_ca *);
+void		 repo_stat_count_ca(struct ca *);
 void		 repo_tal_stats_collect(void (*)(const struct repo *,
 		    const struct repotalstats *, void *), int, void *);
 void		 repo_stats_collect(void (*)(const struct repo *,
@@ -1005,7 +1019,7 @@ int		 x509_inherits(X509 *);
 int		 x509_any_inherits(X509 *);
 int		 x509_valid_subject_name(const char *, const X509_NAME *);
 int		 x509_valid_issuer_name(const char *, const X509_NAME *);
-time_t		 x509_find_expires(time_t, struct auth *, struct crl_tree *);
+time_t		 x509_find_expires(time_t, struct auth *, struct crl *);
 
 /* printers */
 char		*nid2str(int);
@@ -1025,6 +1039,7 @@ void		 spl_print(const struct cert *, const struct spl *);
 /* RTRx */
 
 void		 rtrx_connect(void);
+void		 rtrx_close(void);
 
 /* Output! */
 
