@@ -1291,7 +1291,11 @@ void xe_device_declare_wedged(struct xe_device *xe)
 		drm_err(&xe->drm,
 			"CRITICAL: Xe has declared device %s as wedged.\n"
 			"IOCTLs and executions are blocked. Only a rebind may clear the failure\n"
+#ifdef __linux__
 			"Please file a _new_ bug report at https://gitlab.freedesktop.org/drm/xe/kernel/issues/new\n",
+#else
+			,
+#endif
 			dev_name(xe->drm.dev));
 	}
 
