@@ -430,7 +430,10 @@ static void release_guc_id(struct xe_guc *guc, struct xe_exec_queue *q)
 {
 	mutex_lock(&guc->submission_state.lock);
 	__release_guc_id(guc, q, q->width);
+	/* already unlocked by __release_guc_id() */
+#ifdef __linux__
 	mutex_unlock(&guc->submission_state.lock);
+#endif
 }
 
 struct exec_queue_policy {
