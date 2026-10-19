@@ -29,18 +29,20 @@
  * device/gt#/gtidle/idle_status - Provides current idle state
  */
 #ifdef notyet
-
 static struct xe_gt_idle *dev_to_gtidle(struct device *dev)
 {
 	struct kobject *kobj = &dev->kobj;
 
 	return &kobj_to_gt(kobj->parent)->gtidle;
 }
+#endif /* notyet */
 
 static struct xe_gt *gtidle_to_gt(struct xe_gt_idle *gtidle)
 {
 	return container_of(gtidle, struct xe_gt, gtidle);
 }
+
+#ifdef notyet
 
 static struct xe_guc_pc *gtidle_to_pc(struct xe_gt_idle *gtidle)
 {
@@ -358,9 +360,6 @@ static void gt_idle_fini(void *arg)
 
 int xe_gt_idle_init(struct xe_gt_idle *gtidle)
 {
-	STUB();
-	return 0;
-#ifdef notyet
 	struct xe_gt *gt = gtidle_to_gt(gtidle);
 	struct xe_device *xe = gt_to_xe(gt);
 	struct kobject *kobj;
@@ -369,11 +368,16 @@ int xe_gt_idle_init(struct xe_gt_idle *gtidle)
 	if (IS_SRIOV_VF(xe))
 		return 0;
 
+#ifdef __linux__
 	kobj = kobject_create_and_add("gtidle", gt->sysfs);
 	if (!kobj)
 		return -ENOMEM;
 
 	raw_spin_lock_init(&gtidle->lock);
+#else
+	kobj = NULL;
+	mtx_init(&gtidle->lock, IPL_TTY);
+#endif
 
 	if (xe_gt_is_media_type(gt)) {
 		snprintf(gtidle->name, sizeof(gtidle->name), "gt%d-mc", gt->info.id);
@@ -396,7 +400,6 @@ int xe_gt_idle_init(struct xe_gt_idle *gtidle)
 	xe_gt_idle_enable_pg(gt);
 
 	return devm_add_action_or_reset(xe->drm.dev, gt_idle_fini, kobj);
-#endif
 }
 
 void xe_gt_idle_enable_c6(struct xe_gt *gt)
