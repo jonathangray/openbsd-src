@@ -33,9 +33,6 @@ static void tile_sysfs_fini(void *arg)
 
 int xe_tile_sysfs_init(struct xe_tile *tile)
 {
-	STUB();
-	return 0;
-#ifdef notyet
 	struct xe_device *xe = tile_to_xe(tile);
 	struct device *dev = xe->drm.dev;
 	struct kobj_tile *kt;
@@ -48,9 +45,11 @@ int xe_tile_sysfs_init(struct xe_tile *tile)
 	kobject_init(&kt->base, &xe_tile_sysfs_kobj_type);
 	kt->tile = tile;
 
+#ifdef __linux__
 	err = kobject_add(&kt->base, &dev->kobj, "tile%d", tile->id);
 	if (err)
 		goto err_object;
+#endif
 
 	tile->sysfs = &kt->base;
 
@@ -63,5 +62,4 @@ int xe_tile_sysfs_init(struct xe_tile *tile)
 err_object:
 	kobject_put(&kt->base);
 	return err;
-#endif
 }
