@@ -371,8 +371,6 @@ static int xe_tt_map_sg(struct xe_device *xe, struct ttm_tt *tt)
 		return ret;
 
 	xe_tt->sg = &xe_tt->sgt;
-STUB();
-#ifdef notyet
 	ret = dma_map_sgtable(xe->drm.dev, xe_tt->sg, DMA_BIDIRECTIONAL,
 			      DMA_ATTR_SKIP_CPU_SYNC);
 	if (ret) {
@@ -380,7 +378,6 @@ STUB();
 		xe_tt->sg = NULL;
 		return ret;
 	}
-#endif
 
 	return 0;
 }
@@ -390,11 +387,8 @@ static void xe_tt_unmap_sg(struct xe_device *xe, struct ttm_tt *tt)
 	struct xe_ttm_tt *xe_tt = container_of(tt, struct xe_ttm_tt, ttm);
 
 	if (xe_tt->sg) {
-		STUB();
-#ifdef notyet
 		dma_unmap_sgtable(xe->drm.dev, xe_tt->sg,
 				  DMA_BIDIRECTIONAL, 0);
-#endif
 		sg_free_table(xe_tt->sg);
 		xe_tt->sg = NULL;
 	}
