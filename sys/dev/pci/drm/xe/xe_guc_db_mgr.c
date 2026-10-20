@@ -114,9 +114,6 @@ done:
 static int dbm_reserve_chunk_locked(struct xe_guc_db_mgr *dbm,
 				    unsigned int count, unsigned int spare)
 {
-	STUB();
-	return -ENOSYS;
-#ifdef notyet
 	unsigned int used;
 	int index;
 
@@ -141,7 +138,6 @@ static int dbm_reserve_chunk_locked(struct xe_guc_db_mgr *dbm,
 	bitmap_set(dbm->bitmap, index, count);
 
 	return index;
-#endif
 }
 
 static void dbm_release_chunk_locked(struct xe_guc_db_mgr *dbm,
