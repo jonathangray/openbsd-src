@@ -149,12 +149,7 @@ static int idm_reserve_chunk_locked(struct xe_guc_id_mgr *idm,
 		 * For regular IDs reservations (used by submission code)
 		 * we start searching from the lower range of IDs.
 		 */
-#ifdef notyet
 		id = bitmap_find_next_zero_area(idm->bitmap, idm->total, 0, count, 0);
-#else
-		STUB();
-		id = 0;
-#endif
 	}
 	if (id >= idm->total)
 		return -ENOSPC;
