@@ -215,7 +215,9 @@ bitmap_shift_right(void *dst, const void *src, unsigned int shift,
 	}
 }
 
-void *bitmap_zalloc(u_int, gfp_t);
-void bitmap_free(void *);
+void		*bitmap_zalloc(u_int, gfp_t);
+void		 bitmap_free(void *);
+unsigned long	 bitmap_find_next_zero_area(unsigned long *, unsigned long,
+		     unsigned long, unsigned int, unsigned long);
 
 #endif
