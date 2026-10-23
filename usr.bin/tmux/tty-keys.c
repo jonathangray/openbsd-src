@@ -1,4 +1,4 @@
-/* $OpenBSD: tty-keys.c,v 1.219 2026/10/14 13:03:47 nicm Exp $ */
+/* $OpenBSD: tty-keys.c,v 1.221 2026/10/22 07:16:40 nicm Exp $ */
 
 /*
  * Copyright (c) 2007 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -938,7 +938,7 @@ partial_key:
 			delay = 500;
 	}
 	if (tty->flags & (TTY_WAITFG|TTY_WAITBG) ||
-	    tty->flags & (TTY_OSC52QUERY|TTY_WINSIZEQUERY) ||
+	    tty->flags & (TTY_OSC52QUERY|TTY_WINSZQUERY) ||
 	    (tty->flags & TTY_ALL_REQUEST_FLAGS) != TTY_ALL_REQUEST_FLAGS ||
 	    !TAILQ_EMPTY(&c->input_requests)) {
 		log_debug("%s: increasing delay (active query)", c->name);
@@ -1785,8 +1785,12 @@ tty_keys_colours1(struct tty *tty, const char *buf, size_t len, size_t *size,
 
 	n = tty_keys_colours(tty, buf, len, size, &tty->fg, &tty->bg);
 	if (n == 0) {
-		if (tty->bg != bg)
+		if (tty->bg != bg) {
 			server_client_update_theme_colours(c);
+			if (tty->flags & TTY_OPENED)
+				tty_invalidate(tty);
+			server_redraw_client(c);
+		}
 		session_theme_changed(c->session);
 	}
 	return (n);
@@ -1875,7 +1879,7 @@ tty_keys_winsz(struct tty *tty, const char *buf, size_t len, size_t *size,
 	*size = 0;
 
 	/* If we did not request this, ignore it. */
-	if (!(tty->flags & TTY_WINSIZEQUERY))
+	if (!(tty->flags & TTY_WINSZQUERY))
 		return (-1);
 
 	/* First two bytes are always \033[. */
@@ -1930,7 +1934,7 @@ tty_keys_winsz(struct tty *tty, const char *buf, size_t len, size_t *size,
 		tty_invalidate(tty);
 		recalculate_sizes();
 
-		tty->flags &= ~TTY_WINSIZEQUERY;
+		tty->flags &= ~TTY_WINSZQUERY;
 		return (0);
 	}
 

@@ -1,4 +1,4 @@
-/* $OpenBSD: ocspcheck.c,v 1.37 2026/09/19 01:18:07 tb Exp $ */
+/* $OpenBSD: ocspcheck.c,v 1.41 2026/10/19 23:18:26 kenjiro Exp $ */
 
 /*
  * Copyright (c) 2017,2020 Bob Beck <beck@openbsd.org>
@@ -21,6 +21,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 
+#include <ctype.h>
 #include <err.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -120,25 +121,45 @@ host_dns(const char *s, struct addr vec[MAX_SERVERS_DNS])
 	return vecsz;
 }
 
+static int
+ocsp_url_chars_only(const char *url)
+{
+	size_t	i, len;
+
+	/* Reject control characters before using the URL in an HTTP request. */
+	len = strlen(url);
+	for (i = 0; i < len; i++) {
+		if (!isascii((unsigned char)url[i]))
+			return 0;
+		if (!isalnum((unsigned char)url[i]) &&
+		    !ispunct((unsigned char)url[i]))
+			return 0;
+	}
+
+	return 1;
+}
+
 /*
  * Extract the domain and port from a URL.
  * The url must be formatted as schema://address[/stuff].
  * This returns NULL on failure.
  */
 static char *
-url2host(const char *host, short *port, char **path)
+url2host(const char *host, short *port, char **path, int *use_tls)
 {
 	char	*url, *ep;
 
 	/* We only understand HTTP and HTTPS. */
 
 	if (strncmp(host, "https://", 8) == 0) {
+		*use_tls = 1;
 		*port = 443;
 		if ((url = strdup(host + 8)) == NULL) {
 			warn("strdup");
 			return (NULL);
 		}
 	} else if (strncmp(host, "http://", 7) == 0) {
+		*use_tls = 0;
 		*port = 80;
 		if ((url = strdup(host + 7)) == NULL) {
 			warn("strdup");
@@ -312,11 +333,12 @@ static ocsp_request *
 ocsp_request_new_from_cert(const char *cadir, char *file, int nonce)
 {
 	X509 *cert;
-	int count = 0;
+	int count = 0, i;
 	OCSP_CERTID *id = NULL;
 	ocsp_request *request = NULL;
 	const EVP_MD *cert_id_md = NULL;
 	const X509 *issuer;
+	const char *url;
 	STACK_OF(OPENSSL_STRING) *urls = NULL;
 
 	if ((request = calloc(1, sizeof(ocsp_request))) == NULL) {
@@ -355,7 +377,15 @@ ocsp_request_new_from_cert(const char *cadir, char *file, int nonce)
 		warnx("Certificate in %s contains no OCSP url", file);
 		goto err;
 	}
-	if ((request->url = strdup(sk_OPENSSL_STRING_value(urls, 0))) == NULL)
+	for (i = 0; i < sk_OPENSSL_STRING_num(urls); i++) {
+		url = sk_OPENSSL_STRING_value(urls, i);
+		if (!ocsp_url_chars_only(url)) {
+			warnx("Invalid OCSP url from %s", file);
+			goto err;
+		}
+	}
+	url = sk_OPENSSL_STRING_value(urls, 0);
+	if ((request->url = strdup(url)) == NULL)
 		goto err;
 	X509_email_free(urls);
 	urls = NULL;
@@ -479,6 +509,10 @@ validate_response(char *buf, size_t size, ocsp_request *request,
 			warnx("Certificate revoked at: %s", ctime(&rev_t));
 		goto err;
 	}
+	if (cert_status != V_OCSP_CERTSTATUS_GOOD) {
+		warnx("Invalid OCSP reply: certificate status is not good");
+		goto err;
+	}
 	if ((this_t = parse_ocsp_time(thisupd)) == -1) {
 		warnx("unable to parse this update time in OCSP reply");
 		goto err;
@@ -552,7 +586,8 @@ main(int argc, char **argv)
 	    *instaple = NULL, *infile = NULL;
 	struct addr addrs[MAX_SERVERS_DNS] = {{0}};
 	struct source sources[MAX_SERVERS_DNS];
-	int i, ch, staplefd = -1, infd = -1, nonce = 1;
+	int i, ch, use_tls;
+	int staplefd = -1, infd = -1, nonce = 1;
 	ocsp_request *request = NULL;
 	size_t rescount, instaplesz = 0;
 	struct httpget *hget;
@@ -641,7 +676,7 @@ main(int argc, char **argv)
 
 	dspew("Built an %zu byte ocsp request\n", request->size);
 
-	if ((host = url2host(request->url, &port, &path)) == NULL)
+	if ((host = url2host(request->url, &port, &path, &use_tls)) == NULL)
 		errx(1, "Invalid OCSP url %s from %s", request->url,
 		    certfile);
 
@@ -649,7 +684,7 @@ main(int argc, char **argv)
 		/* Get a new OCSP response from the indicated server */
 
 		vspew("Using %s to host %s, port %d, path %s\n",
-		    port == 443 ? "https" : "http", host, port, path);
+		    use_tls ? "https" : "http", host, port, path);
 
 		rescount = host_dns(host, addrs);
 		for (i = 0; i < rescount; i++) {
@@ -661,7 +696,7 @@ main(int argc, char **argv)
 		 * Do an HTTP post to send our request to the OCSP
 		 * server, and hopefully get an answer back
 		 */
-		hget = http_get(sources, rescount, host, port, path,
+		hget = http_get(sources, rescount, host, port, use_tls, path,
 		    request->data, request->size);
 		if (hget == NULL)
 			errx(1, "http_get");

@@ -1,4 +1,4 @@
-/* $OpenBSD: tty-features.c,v 1.50 2026/10/14 13:36:37 nicm Exp $ */
+/* $OpenBSD: tty-features.c,v 1.52 2026/10/20 07:04:58 nicm Exp $ */
 
 /*
  * Copyright (c) 2020 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -359,7 +359,7 @@ static const struct tty_feature tty_feature_sixel = {
 	TERM_SIXEL
 };
 
-/* Terminal supports Kitty graphics Unicode placeholders. */
+/* Terminal supports the Kitty graphics protocol. */
 static const struct tty_feature tty_feature_kittygraphics = {
 	"kittygraphics",
 	NULL,
@@ -608,7 +608,7 @@ tty_default_features(struct client *c, const char *name, u_int version)
 			      "overline,"
 			      "usstyle,"
 			      "hyperlinks,"
-		  	      "progressbar"
+			      "progressbar"
 		},
 		{ .name = "rxvt-unicode",
 		  .features = "256,"
@@ -628,7 +628,7 @@ tty_default_features(struct client *c, const char *name, u_int version)
 			      "sync,"
 			      "osc7,"
 			      "hyperlinks,"
-		  	      "progressbar"
+			      "progressbar"
 		},
 		{ .name = "foot",
 		  .features = TTY_FEATURES_BASE_MODERN_XTERM ","
@@ -646,10 +646,11 @@ tty_default_features(struct client *c, const char *name, u_int version)
 			      "cstyle,"
 			      "extkeys,"
 			      "focus,"
-		  	      "hyperlinks,"
+			      "hyperlinks,"
 			      "imagescroll,"
-			      "margins,"
+			      "overline,"
 			      "sixel,"
+			      "sync,"
 			      "usstyle"
 		},
 		{ .name = "ghostty",

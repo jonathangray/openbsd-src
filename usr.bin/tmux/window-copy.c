@@ -1,4 +1,4 @@
-/* $OpenBSD: window-copy.c,v 1.438 2026/10/13 23:17:42 nicm Exp $ */
+/* $OpenBSD: window-copy.c,v 1.442 2026/10/21 13:45:20 nicm Exp $ */
 
 /*
  * Copyright (c) 2007 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -87,6 +87,8 @@ static int	window_copy_last_regex(struct grid *, u_int, u_int, u_int,
 		    int);
 static int	window_copy_search_mark_at(struct window_copy_mode_data *,
 		    u_int, u_int, u_int *);
+static int	window_copy_search_mark_at_cursor(
+		    struct window_copy_mode_data *, u_int *, int *);
 static int	window_copy_grow_searchpos(struct window_copy_mode_data *,
 		    u_int, u_int, u_int);
 static void	window_copy_search_set_index(struct window_copy_mode_data *,
@@ -686,7 +688,7 @@ window_copy_view_init(struct window_mode_entry *wme,
 
 	data->backing = xmalloc(sizeof *data->backing);
 	screen_init(data->backing, sx, screen_size_y(base), UINT_MAX);
-	data->ictx = input_init(NULL, NULL, NULL);
+	data->ictx = input_init(NULL, NULL);
 	data->mx = data->cx;
 	data->my = screen_hsize(data->backing) + data->cy - data->oy;
 	data->showmark = 0;
@@ -3176,7 +3178,8 @@ window_copy_cmd_search_forward_text(struct window_copy_cmd_state *cs)
 }
 
 static enum window_copy_cmd_action
-window_copy_cmd_search_backward_incremental(struct window_copy_cmd_state *cs)
+window_copy_cmd_search_incremental(struct window_copy_cmd_state *cs,
+    int direction, int regex)
 {
 	struct window_mode_entry	*wme = cs->wme;
 	struct window_copy_mode_data	*data = wme->data;
@@ -3208,76 +3211,58 @@ window_copy_cmd_search_backward_incremental(struct window_copy_cmd_state *cs)
 	}
 	switch (prefix) {
 	case '=':
-	case '-':
-		data->searchtype = WINDOW_COPY_SEARCHUP;
-		data->searchregex = 0;
-		free(data->searchstr);
-		data->searchstr = xstrdup(arg0);
-		if (!window_copy_search_up(wme, 0))
-			return (WINDOW_COPY_CMD_REDRAW);
+		data->searchtype = direction;
 		break;
 	case '+':
 		data->searchtype = WINDOW_COPY_SEARCHDOWN;
-		data->searchregex = 0;
-		free(data->searchstr);
-		data->searchstr = xstrdup(arg0);
-		if (!window_copy_search_down(wme, 0))
-			return (WINDOW_COPY_CMD_REDRAW);
 		break;
+	case '-':
+		data->searchtype = WINDOW_COPY_SEARCHUP;
+		break;
+	default:
+		return (action);
+	}
+	data->searchregex = regex;
+	free(data->searchstr);
+	data->searchstr = xstrdup(arg0);
+	if (data->searchtype == WINDOW_COPY_SEARCHUP) {
+		if (!window_copy_search_up(wme, regex))
+			return (WINDOW_COPY_CMD_REDRAW);
+	} else {
+		if (!window_copy_search_down(wme, regex))
+			return (WINDOW_COPY_CMD_REDRAW);
 	}
 	return (action);
 }
 
 static enum window_copy_cmd_action
+window_copy_cmd_search_backward_incremental(struct window_copy_cmd_state *cs)
+{
+	return (window_copy_cmd_search_incremental(cs,
+	    WINDOW_COPY_SEARCHUP, 0));
+}
+
+static enum window_copy_cmd_action
 window_copy_cmd_search_forward_incremental(struct window_copy_cmd_state *cs)
 {
-	struct window_mode_entry	*wme = cs->wme;
-	struct window_copy_mode_data	*data = wme->data;
-	const char			*arg0 = args_string(cs->wargs, 0);
-	const char			*ss = data->searchstr;
-	char				 prefix;
-	enum window_copy_cmd_action	 action = WINDOW_COPY_CMD_MOVE;
+	return (window_copy_cmd_search_incremental(cs,
+	    WINDOW_COPY_SEARCHDOWN, 0));
+}
 
-	data->timeout = 0;
+static enum window_copy_cmd_action
+window_copy_cmd_search_backward_incremental_regex(
+    struct window_copy_cmd_state *cs)
+{
+	return (window_copy_cmd_search_incremental(cs,
+	    WINDOW_COPY_SEARCHUP, 1));
+}
 
-	log_debug("%s: %s", __func__, arg0);
-
-	prefix = *arg0++;
-	if (data->searchx == -1 || data->searchy == -1) {
-		data->searchx = data->cx;
-		data->searchy = data->cy;
-		data->searcho = data->oy;
-	} else if (ss != NULL && strcmp(arg0, ss) != 0) {
-		data->cx = data->searchx;
-		data->cy = data->searchy;
-		data->oy = data->searcho;
-		data->cx = window_copy_cursor_limit(wme,
-		    screen_hsize(data->backing) + data->cy - data->oy, 0);
-		action = WINDOW_COPY_CMD_REDRAW;
-	}
-	if (*arg0 == '\0') {
-		window_copy_clear_marks(wme);
-		return (WINDOW_COPY_CMD_REDRAW);
-	}
-	switch (prefix) {
-	case '=':
-	case '+':
-		data->searchtype = WINDOW_COPY_SEARCHDOWN;
-		data->searchregex = 0;
-		free(data->searchstr);
-		data->searchstr = xstrdup(arg0);
-		if (!window_copy_search_down(wme, 0))
-			return (WINDOW_COPY_CMD_REDRAW);
-		break;
-	case '-':
-		data->searchtype = WINDOW_COPY_SEARCHUP;
-		data->searchregex = 0;
-		free(data->searchstr);
-		data->searchstr = xstrdup(arg0);
-		if (!window_copy_search_up(wme, 0))
-			return (WINDOW_COPY_CMD_REDRAW);
-	}
-	return (action);
+static enum window_copy_cmd_action
+window_copy_cmd_search_forward_incremental_regex(
+    struct window_copy_cmd_state *cs)
+{
+	return (window_copy_cmd_search_incremental(cs,
+	    WINDOW_COPY_SEARCHDOWN, 1));
 }
 
 /*
@@ -4086,6 +4071,12 @@ static const struct {
 	  .clear = WINDOW_COPY_CMD_CLEAR_ALWAYS,
 	  .f = window_copy_cmd_search_backward_incremental
 	},
+	{ .command = "search-backward-incremental-regex",
+	  .args = { "", 1, 1, NULL },
+	  .flags = 0,
+	  .clear = WINDOW_COPY_CMD_CLEAR_ALWAYS,
+	  .f = window_copy_cmd_search_backward_incremental_regex
+	},
 	{ .command = "search-forward",
 	  .args = { "", 0, 1, NULL },
 	  .flags = 0,
@@ -4103,6 +4094,12 @@ static const struct {
 	  .flags = 0,
 	  .clear = WINDOW_COPY_CMD_CLEAR_ALWAYS,
 	  .f = window_copy_cmd_search_forward_incremental
+	},
+	{ .command = "search-forward-incremental-regex",
+	  .args = { "", 1, 1, NULL },
+	  .flags = 0,
+	  .clear = WINDOW_COPY_CMD_CLEAR_ALWAYS,
+	  .f = window_copy_cmd_search_forward_incremental_regex
 	},
 	{ .command = "search-reverse",
 	  .args = { "", 0, 0, NULL },
@@ -4268,6 +4265,8 @@ window_copy_scroll_to(struct window_mode_entry *wme, u_int px, u_int py,
 		data->cy = py - (gd->hsize - data->oy);
 	else {
 		gap = gd->sy / 4;
+		if (gap == 0)
+			gap = 1;
 		if (py < gd->sy) {
 			offset = 0;
 			data->cy = py;
@@ -5109,12 +5108,31 @@ window_copy_search_mark_at(struct window_copy_mode_data *data, u_int px,
 	struct screen	*s = data->backing;
 	struct grid	*gd = s->grid;
 
+	if (px >= gd->sx)
+		return (-1);
 	if (py < gd->hsize - data->oy)
 		return (-1);
 	if (py > gd->hsize - data->oy + gd->sy - 1)
 		return (-1);
 	*at = ((py - (gd->hsize - data->oy)) * gd->sx) + px;
 	return (0);
+}
+
+/*
+ * Get the search mark position of the cursor. If the cursor is after the last
+ * column, use the last cell and set after.
+ */
+static int
+window_copy_search_mark_at_cursor(struct window_copy_mode_data *data,
+    u_int *at, int *after)
+{
+	u_int	cx = data->cx, cy, sx = screen_size_x(data->backing);
+
+	cy = screen_hsize(data->backing) - data->oy + data->cy;
+	*after = (cx >= sx);
+	if (*after)
+		cx = sx - 1;
+	return (window_copy_search_mark_at(data, cx, cy, at));
 }
 
 static u_int
@@ -5436,20 +5454,20 @@ window_copy_match_at_cursor(struct window_copy_mode_data *data)
 {
 	struct grid	*gd = data->backing->grid;
 	struct grid_cell gc;
-	u_int		 at, start, end, cy, px, py;
+	u_int		 at, start, end, px, py;
 	u_int		 sx = screen_size_x(data->backing);
 	char		*buf = NULL;
 	size_t		 len = 0;
+	int		 after;
 
 	if (data->searchmark == NULL)
 		return (NULL);
 
-	cy = screen_hsize(data->backing) - data->oy + data->cy;
-	if (window_copy_search_mark_at(data, data->cx, cy, &at) != 0)
+	if (window_copy_search_mark_at_cursor(data, &at, &after) != 0)
 		return (NULL);
 	if (data->searchmark[at] == 0) {
 		/* Allow one position after the match. */
-		if (at == 0 || data->searchmark[--at] == 0)
+		if (after || at == 0 || data->searchmark[--at] == 0)
 			return (NULL);
 	}
 	window_copy_match_start_end(data, at, &start, &end);
@@ -5489,7 +5507,7 @@ window_copy_update_style(struct window_mode_entry *wme, u_int fx, u_int fy,
 	struct window_pane		*wp = wme->wp;
 	struct window_copy_mode_data	*data = wme->data;
 	u_int				 mark, start, end, cy, cursor, current;
-	int				 inv = 0, found = 0;
+	int				 inv = 0, found = 0, after;
 	int				 keys;
 
 	cy = screen_hsize(data->backing) - data->oy + data->cy;
@@ -5524,16 +5542,16 @@ window_copy_update_style(struct window_mode_entry *wme, u_int fx, u_int fy,
 	if (mark == 0)
 		return;
 
-	if (window_copy_search_mark_at(data, data->cx, cy, &cursor) == 0) {
+	if (window_copy_search_mark_at_cursor(data, &cursor, &after) == 0) {
 		keys = options_get_number(wp->window->options, "mode-keys");
-		if (cursor != 0 &&
+		if ((after || cursor != 0) &&
 		    keys == MODEKEY_EMACS &&
 		    data->searchdirection) {
-			if (data->searchmark[cursor - 1] == mark) {
+			if (!after)
 				cursor--;
+			if (data->searchmark[cursor] == mark)
 				found = 1;
-			}
-		} else if (data->searchmark[cursor] == mark)
+		} else if (!after && data->searchmark[cursor] == mark)
 			found = 1;
 		if (found) {
 			window_copy_match_start_end(data, cursor, &start, &end);

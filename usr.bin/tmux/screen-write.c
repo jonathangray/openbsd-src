@@ -1,4 +1,4 @@
-/* $OpenBSD: screen-write.c,v 1.301 2026/10/14 13:36:37 nicm Exp $ */
+/* $OpenBSD: screen-write.c,v 1.306 2026/10/20 12:47:57 nicm Exp $ */
 
 /*
  * Copyright (c) 2007 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -34,8 +34,8 @@ static void	screen_write_collect_clear(struct screen_write_ctx *, u_int,
 static void	screen_write_collect_scroll(struct screen_write_ctx *, u_int);
 static void	screen_write_collect_flush(struct screen_write_ctx *, int,
 		    const char *);
-static int	screen_write_overwrite(struct screen_write_ctx *,
-		    struct grid_cell *, u_int);
+static void	screen_write_clear_cell(struct screen_write_ctx *, u_int,
+		    u_int);
 static int	screen_write_combine(struct screen_write_ctx *,
 		    const struct grid_cell *);
 static void	screen_write_sync_flush_dirty(struct window_pane *);
@@ -185,6 +185,8 @@ screen_write_set_client_cb(struct tty_ctx *ttyctx, struct client *c)
 
 	if (status_at_line(c) == 0)
 		ttyctx->yoff += status_line_size(c);
+	if (status_side_at_column(c) == 0)
+		ttyctx->xoff += status_side_size(c);
 
 	return (1);
 }
@@ -1496,6 +1498,45 @@ screen_write_alignmenttest(struct screen_write_ctx *ctx)
 	screen_write_redraw_pane(ctx, &ttyctx);
 }
 
+/*
+ * If the cell at px is padding, it belongs to a tab or wide character that
+ * starts to its left and is about to be cut in two by a write, insert, delete
+ * or clear. Replace it and its padding with blank cells, keeping the background.
+ */
+static int
+screen_write_clear_padding(struct screen_write_ctx *ctx, u_int px)
+{
+	struct screen		*s = ctx->s;
+	struct grid		*gd = s->grid;
+	struct grid_cell	 gc;
+	u_int			 xx, sx = screen_size_x(s);
+
+	if (px >= sx)
+		return (0);
+	grid_view_get_cell(gd, px, s->cy, &gc);
+	if (~gc.flags & GRID_FLAG_PADDING)
+		return (0);
+
+	/* Find the leading cell. */
+	for (xx = px; xx > 0; xx--) {
+		grid_view_get_cell(gd, xx - 1, s->cy, &gc);
+		if (~gc.flags & GRID_FLAG_PADDING) {
+			xx--;
+			break;
+		}
+	}
+
+	/* Clear it and the padding that follows. */
+	screen_write_clear_cell(ctx, xx, s->cy);
+	while (++xx < sx) {
+		grid_view_get_cell(gd, xx, s->cy, &gc);
+		if (~gc.flags & GRID_FLAG_PADDING)
+			break;
+		screen_write_clear_cell(ctx, xx, s->cy);
+	}
+	return (1);
+}
+
 /* Insert nx characters. */
 void
 screen_write_insertcharacter(struct screen_write_ctx *ctx, u_int nx, u_int bg)
@@ -1517,6 +1558,8 @@ screen_write_insertcharacter(struct screen_write_ctx *ctx, u_int nx, u_int bg)
 	screen_write_initctx(ctx, &ttyctx, 0, 1);
 	ttyctx.bg = bg;
 
+	screen_write_clear_padding(ctx, s->cx);
+	screen_write_clear_padding(ctx, screen_size_x(s) - nx);
 	grid_view_insert_cells(s->grid, s->cx, s->cy, nx, bg);
 
 	screen_write_collect_flush(ctx, 0, __func__);
@@ -1553,6 +1596,8 @@ screen_write_deletecharacter(struct screen_write_ctx *ctx, u_int nx, u_int bg)
 	screen_write_initctx(ctx, &ttyctx, 0, 1);
 	ttyctx.bg = bg;
 
+	screen_write_clear_padding(ctx, s->cx);
+	screen_write_clear_padding(ctx, s->cx + nx);
 	grid_view_delete_cells(s->grid, s->cx, s->cy, nx, bg);
 
 	screen_write_collect_flush(ctx, 0, __func__);
@@ -1589,6 +1634,8 @@ screen_write_clearcharacter(struct screen_write_ctx *ctx, u_int nx, u_int bg)
 	screen_write_initctx(ctx, &ttyctx, 0, 1);
 	ttyctx.bg = bg;
 
+	screen_write_clear_padding(ctx, s->cx);
+	screen_write_clear_padding(ctx, s->cx + nx);
 	grid_view_clear(s->grid, s->cx, s->cy, nx, 1, bg);
 
 	screen_write_collect_flush(ctx, 0, __func__);
@@ -1611,35 +1658,12 @@ screen_write_insertline(struct screen_write_ctx *ctx, u_int ny, u_int bg)
 	struct screen	*s = ctx->s;
 	struct grid	*gd = s->grid;
 	struct tty_ctx	 ttyctx;
-	u_int		 sy = screen_size_y(s);
 
 	if (ny == 0)
 		ny = 1;
 
-	if (s->cy < s->rupper || s->cy > s->rlower) {
-		if (ny > sy - s->cy)
-			ny = sy - s->cy;
-		if (ny == 0)
-			return;
-
-		screen_write_initctx(ctx, &ttyctx, 1, 1);
-		ttyctx.bg = bg;
-
-		grid_view_insert_lines(gd, s->cy, ny, bg);
-
-		screen_write_collect_flush(ctx, 0, __func__);
-		ttyctx.n = ny;
-
-		if (!screen_write_should_draw_lines(ctx, s->cy, sy - s->cy))
-			return;
-		if (~ttyctx.flags & TTY_CTX_PANE_OBSCURED || ctx->wp == NULL) {
-			tty_write(tty_cmd_insertline, &ttyctx);
-			return;
-		}
-
-		screen_write_redraw_pane(ctx, &ttyctx);
+	if (s->cy < s->rupper || s->cy > s->rlower)
 		return;
-	}
 
 	if (ny > s->rlower + 1 - s->cy)
 		ny = s->rlower + 1 - s->cy;
@@ -1649,10 +1673,7 @@ screen_write_insertline(struct screen_write_ctx *ctx, u_int ny, u_int bg)
 	screen_write_initctx(ctx, &ttyctx, 1, 1);
 	ttyctx.bg = bg;
 
-	if (s->cy < s->rupper || s->cy > s->rlower)
-		grid_view_insert_lines(gd, s->cy, ny, bg);
-	else
-		grid_view_insert_lines_region(gd, s->rlower, s->cy, ny, bg);
+	grid_view_insert_lines_region(gd, s->rlower, s->cy, ny, bg);
 
 	screen_write_collect_flush(ctx, 0, __func__);
 	ttyctx.n = ny;
@@ -1674,36 +1695,13 @@ screen_write_deleteline(struct screen_write_ctx *ctx, u_int ny, u_int bg)
 	struct screen	*s = ctx->s;
 	struct grid	*gd = s->grid;
 	struct tty_ctx	 ttyctx;
-	u_int		 sy = screen_size_y(s), ry;
+	u_int		 ry;
 
 	if (ny == 0)
 		ny = 1;
 
-	if (s->cy < s->rupper || s->cy > s->rlower) {
-		if (ny > sy - s->cy)
-			ny = sy - s->cy;
-		if (ny == 0)
-			return;
-
-		screen_write_initctx(ctx, &ttyctx, 1, 1);
-		ttyctx.bg = bg;
-
-		grid_view_delete_lines(gd, s->cy, ny, bg);
-
-		screen_write_collect_flush(ctx, 0, __func__);
-		ttyctx.n = ny;
-
-		ry = s->rlower + 1 - s->rupper;
-		if (!screen_write_should_draw_lines(ctx, s->rupper, ry))
-			return;
-		if (~ttyctx.flags & TTY_CTX_PANE_OBSCURED || ctx->wp == NULL) {
-			tty_write(tty_cmd_deleteline, &ttyctx);
-			return;
-		}
-
-		screen_write_redraw_pane(ctx, &ttyctx);
+	if (s->cy < s->rupper || s->cy > s->rlower)
 		return;
-	}
 
 	ry = s->rlower + 1 - s->cy;
 	if (ny > ry)
@@ -1714,10 +1712,7 @@ screen_write_deleteline(struct screen_write_ctx *ctx, u_int ny, u_int bg)
 	screen_write_initctx(ctx, &ttyctx, 1, 1);
 	ttyctx.bg = bg;
 
-	if (s->cy < s->rupper || s->cy > s->rlower)
-		grid_view_delete_lines(gd, s->cy, ny, bg);
-	else
-		grid_view_delete_lines_region(gd, s->rlower, s->cy, ny, bg);
+	grid_view_delete_lines_region(gd, s->rlower, s->cy, ny, bg);
 
 	screen_write_collect_flush(ctx, 0, __func__);
 	ttyctx.n = ny;
@@ -2727,9 +2722,10 @@ screen_write_collect_add(struct screen_write_ctx *ctx,
 	ctx->s->write_list[s->cy].data[s->cx + ci->used++] = gc->data.data[0];
 }
 
-/* Write cell data. */
-void
-screen_write_cell(struct screen_write_ctx *ctx, const struct grid_cell *gc)
+/* Write a cell, replacing any columns already written for its base. */
+static void
+screen_write_cell1(struct screen_write_ctx *ctx, const struct grid_cell *gc,
+    u_int old_width)
 {
 	struct screen		*s = ctx->s;
 	struct window_pane	*wp = ctx->wp;
@@ -2737,21 +2733,18 @@ screen_write_cell(struct screen_write_ctx *ctx, const struct grid_cell *gc)
 	const struct utf8_data	*ud = &gc->data;
 	struct grid_line	*gl;
 	struct grid_cell_entry	*gce;
-	struct grid_cell	 tmp_gc, now_gc;
+	struct grid_cell	 tmp_gc;
 	struct tty_ctx		 ttyctx;
 	u_int			 sx = screen_size_x(s), sy = screen_size_y(s);
 	u_int			 width = ud->width, xx, not_wrap, i, n, vis;
+	u_int			 ins_width = width;
 	int			 selected, skip = 1, redraw = 0;
 	int			 yoff = 0, xoff = 0;
 	struct visible_ranges	*r;
 	struct visible_range	*ri;
 
-	/* Ignore padding cells. */
-	if (gc->flags & GRID_FLAG_PADDING)
-		return;
-
-	/* Get the previous cell to check for combining. */
-	if (screen_write_combine(ctx, gc) != 0)
+	/* If this character is wider than the screen, ignore it. */
+	if (width > sx)
 		return;
 
 	/* Flush any existing scrolling. */
@@ -2760,14 +2753,13 @@ screen_write_cell(struct screen_write_ctx *ctx, const struct grid_cell *gc)
 	/* If this character doesn't fit, ignore it. */
 	if ((~s->mode & MODE_WRAP) &&
 	    width > 1 &&
-	    (width > sx || (s->cx != sx && s->cx > sx - width)))
+	    s->cx != sx &&
+	    s->cx > sx - width)
 		return;
 
-	/* If in insert mode, make space for the cells. */
-	if (s->mode & MODE_INSERT) {
-		grid_view_insert_cells(s->grid, s->cx, s->cy, width, 8);
-		skip = 0;
-	}
+	/* Do not insert again for columns already written on this line. */
+	if (s->cx <= sx - width)
+		ins_width -= old_width;
 
 	/* Check this will fit on the current line and wrap if not. */
 	if ((s->mode & MODE_WRAP) && s->cx > sx - width) {
@@ -2780,13 +2772,29 @@ screen_write_cell(struct screen_write_ctx *ctx, const struct grid_cell *gc)
 	/* Sanity check cursor position. */
 	if (s->cx > sx - width || s->cy > sy - 1)
 		return;
-	screen_write_initctx(ctx, &ttyctx, 0, 0);
 
-	/* Handle overwriting of UTF-8 characters. */
+	/* If in insert mode, make space for the new columns. */
+	if ((s->mode & MODE_INSERT) && ins_width != 0) {
+		if (screen_write_clear_padding(ctx, s->cx + width - ins_width))
+			redraw = 1;
+		if (screen_write_clear_padding(ctx, sx - ins_width))
+			redraw = 1;
+		grid_view_insert_cells(s->grid, s->cx + width - ins_width,
+		    s->cy, ins_width, 8);
+		skip = 0;
+	}
+	screen_write_initctx(ctx, &ttyctx, 0, 0);
+	if (old_width != 0)
+		ttyctx.flags |= TTY_CTX_CELL_INVALIDATE;
+
+	/* Clear tabs and wide characters cut by either end of the write. */
 	gl = grid_get_line(s->grid, s->grid->hsize + s->cy);
 	if (gl->flags & GRID_LINE_EXTENDED) {
-		grid_view_get_cell(gd, s->cx, s->cy, &now_gc);
-		if (screen_write_overwrite(ctx, &now_gc, width)) {
+		if (screen_write_clear_padding(ctx, s->cx)) {
+			redraw = 1;
+			skip = 0;
+		}
+		if (screen_write_clear_padding(ctx, s->cx + width)) {
 			redraw = 1;
 			skip = 0;
 		}
@@ -2854,22 +2862,24 @@ screen_write_cell(struct screen_write_ctx *ctx, const struct grid_cell *gc)
 	 * replace it.
 	 */
 	not_wrap = !(s->mode & MODE_WRAP);
-	if (s->cx <= sx - not_wrap - width)
+	if (width <= sx - not_wrap && s->cx <= sx - not_wrap - width)
 		screen_write_set_cursor(ctx, s->cx + width, -1);
 	else
 		screen_write_set_cursor(ctx, sx - not_wrap, -1);
 
 	/* Create space for character in insert mode. */
-	if (s->mode & MODE_INSERT) {
+	if ((s->mode & MODE_INSERT) && ins_width != 0) {
 		screen_write_collect_flush(ctx, 0, __func__);
 		if (wp != NULL && screen_write_pane_is_obscured(ctx)) {
 			if (screen_write_should_draw_line(ctx, s->cy))
 				screen_write_redraw_line(ctx, &ttyctx, s->cy);
 			return;
 		}
-		ttyctx.n = width;
+		ttyctx.ocx += width - ins_width;
+		ttyctx.n = ins_width;
 		if (screen_write_should_draw_line(ctx, s->cy))
 			tty_write(tty_cmd_insertcharacter, &ttyctx);
+		ttyctx.ocx -= width - ins_width;
 	}
 
 	/* If not writing, done now. */
@@ -2916,6 +2926,17 @@ screen_write_cell(struct screen_write_ctx *ctx, const struct grid_cell *gc)
 	}
 }
 
+/* Write cell data. */
+void
+screen_write_cell(struct screen_write_ctx *ctx, const struct grid_cell *gc)
+{
+	if (gc->flags & GRID_FLAG_PADDING)
+		return;
+	if (screen_write_combine(ctx, gc) != 0)
+		return;
+	screen_write_cell1(ctx, gc, 0);
+}
+
 /* Combine a UTF-8 zero-width character onto the previous if necessary. */
 static int
 screen_write_combine(struct screen_write_ctx *ctx, const struct grid_cell *gc)
@@ -2926,7 +2947,8 @@ screen_write_combine(struct screen_write_ctx *ctx, const struct grid_cell *gc)
 	const struct utf8_data	*ud = &gc->data;
 	struct options		*oo = global_options;
 	u_int			 i, n, cx = s->cx, cy = s->cy, vis;
-	struct grid_cell	 last;
+	u_int			 sx = screen_size_x(s);
+	struct grid_cell	 last, tmp_gc;
 	struct tty_ctx		 ttyctx;
 	int			 force_wide = 0, zero_width = 0;
 	int			 xoff = 0, yoff = 0;
@@ -2980,9 +3002,7 @@ screen_write_combine(struct screen_write_ctx *ctx, const struct grid_cell *gc)
 		case HANGULJAMO_STATE_COMPOSABLE:
 			break;
 		case HANGULJAMO_STATE_NOT_HANGULJAMO:
-			if (utf8_should_combine(&last.data, ud))
-				force_wide = 1;
-			else if (utf8_should_combine(ud, &last.data))
+			if (utf8_should_combine(ud, &last.data))
 				force_wide = 1;
 			else if (!utf8_has_zwj(&last.data))
 				return (0);
@@ -3007,16 +3027,26 @@ screen_write_combine(struct screen_write_ctx *ctx, const struct grid_cell *gc)
 
 	/* Force the width to 2 for modifiers and variation selector. */
 	if (last.data.width == 1 && force_wide) {
+		if (sx < 2 || (cx == sx && (~s->mode & MODE_WRAP)))
+			return (1);
 		last.data.width = 2;
-		n = 2;
-		cx++;
-	} else
-		force_wide = 0;
+
+		/* Clear the old character before moving to the next line. */
+		if (cx == sx) {
+			memcpy(&tmp_gc, &last, sizeof tmp_gc);
+			utf8_set(&tmp_gc.data, ' ');
+			screen_write_set_cursor(ctx, cx - 1, cy);
+			screen_write_cell1(ctx, &tmp_gc, 1);
+		}
+
+		/* Write through the normal path. */
+		screen_write_set_cursor(ctx, cx - 1, cy);
+		screen_write_cell1(ctx, &last, 1);
+		return (1);
+	}
 
 	/* Set the new cell. */
 	grid_view_set_cell(gd, cx - n, cy, &last);
-	if (force_wide)
-		grid_view_set_padding(gd, cx - 1, cy, last.bg);
 
 	/*
 	 * Check if all of this character is visible. No character will be
@@ -3038,84 +3068,15 @@ screen_write_combine(struct screen_write_ctx *ctx, const struct grid_cell *gc)
 		return (1);
 	}
 
-	/*
-	 * Redraw the combined cell. If forcing the cell to width 2, reset the
-	 * cached cursor position in the tty, since we don't really know
-	 * whether the terminal thought the character was width 1 or width 2
-	 * and what it is going to do now.
-	 */
+	/* Redraw the combined cell. */
 	screen_write_set_cursor(ctx, cx - n, cy);
 	screen_write_initctx(ctx, &ttyctx, 0, 0);
 	ttyctx.cell = &last;
-	if (force_wide)
-		ttyctx.flags |= TTY_CTX_CELL_INVALIDATE;
 	if (screen_write_should_draw_line(ctx, cy))
 		tty_write(tty_cmd_cell, &ttyctx);
 	screen_write_set_cursor(ctx, cx, cy);
 
 	return (1);
-}
-
-/*
- * UTF-8 wide characters are a bit of an annoyance. They take up more than one
- * cell on the screen, so following cells must not be drawn by marking them as
- * padding.
- *
- * So far, so good. The problem is, when overwriting a padding cell, or a UTF-8
- * character, it is necessary to also overwrite any other cells which covered
- * by the same character.
- */
-static int
-screen_write_overwrite(struct screen_write_ctx *ctx, struct grid_cell *gc,
-    u_int width)
-{
-	struct screen		*s = ctx->s;
-	struct grid		*gd = s->grid;
-	struct grid_cell	 tmp_gc;
-	u_int			 xx;
-	int			 done = 0;
-
-	if (gc->flags & GRID_FLAG_PADDING) {
-		/*
-		 * A padding cell, so clear any following and leading padding
-		 * cells back to the character. Don't overwrite the current
-		 * cell as that happens later anyway.
-		 */
-		xx = s->cx + 1;
-		while (--xx > 0) {
-			grid_view_get_cell(gd, xx, s->cy, &tmp_gc);
-			if (~tmp_gc.flags & GRID_FLAG_PADDING)
-				break;
-			log_debug("%s: padding at %u,%u", __func__, xx, s->cy);
-			screen_write_clear_cell(ctx, xx, s->cy);
-		}
-
-		/* Overwrite the character at the start of this padding. */
-		log_debug("%s: character at %u,%u", __func__, xx, s->cy);
-		screen_write_clear_cell(ctx, xx, s->cy);
-		done = 1;
-	}
-
-	/*
-	 * Overwrite any padding cells that belong to any UTF-8 characters
-	 * we'll be overwriting with the current character.
-	 */
-	if (width != 1 ||
-	    gc->data.width != 1 ||
-	    gc->flags & GRID_FLAG_PADDING) {
-		xx = s->cx + width - 1;
-		while (++xx < screen_size_x(s)) {
-			grid_view_get_cell(gd, xx, s->cy, &tmp_gc);
-			if (~tmp_gc.flags & GRID_FLAG_PADDING)
-				break;
-			log_debug("%s: overwrite at %u,%u", __func__, xx,
-			    s->cy);
-			screen_write_clear_cell(ctx, xx, s->cy);
-			done = 1;
-		}
-	}
-
-	return (done);
 }
 
 /* Set external clipboard. */
