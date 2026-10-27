@@ -1,4 +1,4 @@
-/*	$OpenBSD: ca.c,v 1.7 2026/10/22 20:29:26 job Exp $ */
+/*	$OpenBSD: ca.c,v 1.11 2026/10/26 08:23:16 tb Exp $ */
 /*
  * Copyright (c) 2026 Job Snijders <job@bsd.nl>
  *
@@ -35,7 +35,7 @@
 extern int rrdpon;
 
 static void ca_free(struct ca *);
-static time_t ca_state_get_first_confirmed(const struct cert *);
+static void ca_set_state_from_last_run(struct ca *, const struct cert *);
 
 static inline int
 certidcmp(const struct ca *a, const struct ca *b)
@@ -98,13 +98,13 @@ ca_tree_insert_cert(struct ca_tree *ca_tree, const struct cert *cert)
 	if (cert->purpose != CERT_PURPOSE_TA)
 		ca->nonfunc = 1;
 
+	ca->confirmed = 0;
+
 	if (cert->purpose == CERT_PURPOSE_TA) {
-		ca->confirmed = 1;
-		ca->first_confirmed = now;
+		ca->confirmed_in_last_run = 1;
 		ca->issuer = NULL;
 	} else {
-		ca->confirmed = 0;
-		ca->first_confirmed = ca_state_get_first_confirmed(cert);
+		ca_set_state_from_last_run(ca, cert);
 		ca->issuer = ca_lookup_by_certid(ca_tree, cert->issuerid);
 		if (ca->issuer == NULL)
 			errx(1, "ca tree corrupted");
@@ -149,19 +149,19 @@ ca_set_confirmed(struct ca_tree *ca_tree, int certid)
 
 		ca->confirmed = 1;
 
-		if (ca->first_confirmed == 0)
-			ca->first_confirmed = get_current_time();
+		if (!ca->confirmed_in_last_run)
+			ca->confirmed_since = get_current_time();
 
 	} while ((ca = ca->issuer) != NULL);
 }
 
 int
-ca_check_confirmed(struct ca_tree *ca_tree, int certid)
+ca_confirmed_in_last_run(struct ca_tree *ca_tree, const struct cert *cert)
 {
 	struct ca *ca;
 
-	if ((ca = ca_lookup_by_certid(ca_tree, certid)) != NULL)
-		return ca->confirmed;
+	if ((ca = ca_lookup_by_certid(ca_tree, cert->certid)) != NULL)
+		return ca->confirmed_in_last_run;
 
 	return 0;
 }
@@ -212,20 +212,18 @@ static RB_HEAD(ca_state_tree, ca) ca_state_tree \
 
 RB_GENERATE_STATIC(ca_state_tree, ca, entry, ca_cmp);
 
-static time_t
-ca_state_get_first_confirmed(const struct cert *cert)
+static void
+ca_set_state_from_last_run(struct ca *ca, const struct cert *cert)
 {
-	struct ca *ca, needle;
+	struct ca *found;
 
-	needle.aki = cert->aki;
-	needle.ski = cert->ski;
-	needle.location = cert->path;
-	needle.mfturi = cert->mft;
+	assert(ca->purpose == CERT_PURPOSE_CA);
 
-	if ((ca = RB_FIND(ca_state_tree, &ca_state_tree, &needle)) != NULL)
-		return ca->first_confirmed;
+	if ((found = RB_FIND(ca_state_tree, &ca_state_tree, ca)) == NULL)
+		return;
 
-	return 0;
+	ca->confirmed_since = found->confirmed_since;
+	ca->confirmed_in_last_run = found->confirmed_in_last_run;
 }
 
 static void
@@ -540,6 +538,16 @@ ncas_sorted_cmp(const void *ca_a, const void *ca_b)
 	return 0;
 }
 
+static int
+ca_print_nonfunctional(FILE *f, const struct ca *ca)
+{
+	assert(ca->nonfunc);
+
+	return fprintf(f, "%s %s %lld %lld %d %s %s %s\n", ca->aki, ca->ski,
+	    (long long)ca->since, (long long)ca->last_attempt, ca->attempts,
+	    ca->location, ca->mfturi, ca->notify == NULL ? "-" : ca->notify);
+}
+
 void
 nca_history_save(struct ca_tree *ca_tree, time_t buildtime)
 {
@@ -560,13 +568,6 @@ nca_history_save(struct ca_tree *ca_tree, time_t buildtime)
 		return;
 	}
 
-	if ((fd = mkostemp(temp, O_CLOEXEC)) == -1)
-		goto err;
-	(void)fchmod(fd, 0644);
-
-	if ((f = fdopen(fd, "w")) == NULL)
-		err(1, "fdopen");
-
 	if ((ncas_sorted = calloc(ncas_num, sizeof(ncas_sorted[0]))) == NULL)
 		err(1, NULL);
 
@@ -577,21 +578,16 @@ nca_history_save(struct ca_tree *ca_tree, time_t buildtime)
 
 	qsort(ncas_sorted, ncas_num, sizeof(ncas_sorted[0]), ncas_sorted_cmp);
 
+	if ((fd = mkostemp(temp, O_CLOEXEC)) == -1)
+		goto err;
+	(void)fchmod(fd, 0644);
+
+	if ((f = fdopen(fd, "w")) == NULL)
+		err(1, "fdopen");
+
 	for (idx = 0; idx < ncas_num; idx++) {
-		ca = ncas_sorted[idx];
-
-		if (fprintf(f, "%s %s %lld %lld %d %s %s", ca->aki, ca->ski,
-		    (long long)ca->since, (long long)ca->last_attempt,
-		    ca->attempts, ca->location, ca->mfturi) < 0)
+		if (ca_print_nonfunctional(f, ncas_sorted[idx]) < 0)
 			goto err;
-
-		if (ca->notify == NULL) {
-			if (fprintf(f, " -\n") < 0)
-				goto err;
-		} else {
-			if (fprintf(f, " %s\n", ca->notify) < 0)
-				goto err;
-		}
 	}
 
 	if (fclose(f) != 0) {
@@ -653,6 +649,8 @@ ca_state_load(void)
 		if ((ca = calloc(1, sizeof(*ca))) == NULL)
 			err(1, NULL);
 
+		ca->confirmed_in_last_run = 1;
+
 		l = line;
 
 		if ((aki = strsep(&l, " ")) == NULL)
@@ -667,10 +665,10 @@ ca_state_load(void)
 
 		if ((since = strsep(&l, " ")) == NULL)
 			goto err;
-		ca->first_confirmed = strtonum(since, 1, LLONG_MAX, &errstr);
+		ca->confirmed_since = strtonum(since, 1, LLONG_MAX, &errstr);
 		if (errstr != NULL)
 			goto err;
-		if (ca->first_confirmed > now)
+		if (ca->confirmed_since > now)
 			goto err;
 
 		if ((loc = strsep(&l, " ")) == NULL)
@@ -749,6 +747,15 @@ cas_sorted_cmp(const void *ca_a, const void *ca_b)
 	return 0;
 }
 
+static int
+ca_print_confirmed(FILE *f, const struct ca *ca)
+{
+	assert(ca->confirmed);
+
+	return fprintf(f, "%s %s %lld %s %s\n", ca->aki, ca->ski,
+	    (long long)ca->confirmed_since, ca->location, ca->mfturi);
+}
+
 void
 ca_state_save(struct ca_tree *ca_tree, time_t buildtime)
 {
@@ -769,13 +776,6 @@ ca_state_save(struct ca_tree *ca_tree, time_t buildtime)
 		return;
 	}
 
-	if ((fd = mkostemp(temp, O_CLOEXEC)) == -1)
-		goto err;
-	(void)fchmod(fd, 0644);
-
-	if ((f = fdopen(fd, "w")) == NULL)
-		err(1, "fdopen");
-
 	if ((cas_sorted = calloc(cas_num, sizeof(cas_sorted[0]))) == NULL)
 		err(1, NULL);
 
@@ -786,12 +786,15 @@ ca_state_save(struct ca_tree *ca_tree, time_t buildtime)
 
 	qsort(cas_sorted, cas_num, sizeof(cas_sorted[0]), cas_sorted_cmp);
 
-	for (idx = 0; idx < cas_num; idx++) {
-		ca = cas_sorted[idx];
+	if ((fd = mkostemp(temp, O_CLOEXEC)) == -1)
+		goto err;
+	(void)fchmod(fd, 0644);
 
-		if (fprintf(f, "%s %s %lld %s %s\n", ca->aki, ca->ski,
-		    (long long)ca->first_confirmed, ca->location,
-		    ca->mfturi) < 0)
+	if ((f = fdopen(fd, "w")) == NULL)
+		err(1, "fdopen");
+
+	for (idx = 0; idx < cas_num; idx++) {
+		if (ca_print_confirmed(f, cas_sorted[idx]) < 0)
 			goto err;
 	}
 

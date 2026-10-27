@@ -1,4 +1,4 @@
-/* $OpenBSD: server-client.c,v 1.526 2026/10/21 08:04:59 nicm Exp $ */
+/* $OpenBSD: server-client.c,v 1.528 2026/10/26 10:14:59 nicm Exp $ */
 
 /*
  * Copyright (c) 2009 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -56,6 +56,9 @@ static int	server_client_dispatch_command(struct client *, struct imsg *);
 static int	server_client_dispatch_identify(struct client *, struct imsg *);
 static int	server_client_dispatch_shell(struct client *);
 static void	server_client_report_theme(struct client *, enum client_theme);
+
+/* Clients that have been lost but not yet freed. */
+struct clients dead_clients = TAILQ_HEAD_INITIALIZER(dead_clients);
 
 /* Number of attached clients. */
 u_int
@@ -335,6 +338,36 @@ server_client_fire_resized(struct client *c, u_int old_sx, u_int old_sy)
 	events_fire("client-resized", ep);
 }
 
+/* Recalculate sizes and notify a resized client. */
+static void
+server_client_apply_resize(struct client *c, u_int old_sx, u_int old_sy)
+{
+	if (c->session != NULL) {
+		recalculate_sizes();
+		server_redraw_client(c);
+		server_client_fire_resized(c, old_sx, old_sy);
+	}
+}
+
+/* Apply a new reported size. */
+void
+server_client_size_changed(struct client *c, u_int sx, u_int sy)
+{
+	u_int	old_sx = c->tty.sx, old_sy = c->tty.sy;
+
+	if (c->flags & CLIENT_CONTROL)
+		return;
+	if (sx == 0 || sy == 0 || (sx == old_sx && sy == old_sy))
+		return;
+
+	log_debug("%s: reported size %ux%u (was %ux%u)", c->name, sx, sy,
+	    old_sx, old_sy);
+	server_client_update_latest(c);
+	tty_set_size(&c->tty, sx, sy, c->tty.xpixel, c->tty.ypixel);
+	tty_invalidate(&c->tty);
+	server_client_apply_resize(c, old_sx, old_sy);
+}
+
 /* Set client session. */
 void
 server_client_set_session(struct client *c, struct session *s)
@@ -393,6 +426,7 @@ server_client_lost(struct client *c)
 	}
 
 	TAILQ_REMOVE(&clients, c, entry);
+	TAILQ_INSERT_TAIL(&dead_clients, c, entry);
 	log_debug("lost client %p", c);
 
 	cmd_wait_for_client_lost(c);
@@ -482,6 +516,7 @@ server_client_free(__unused int fd, __unused short events, void *arg)
 
 	log_debug("free client %p (%d references)", c, c->references);
 
+	TAILQ_REMOVE(&dead_clients, c, entry);
 	redraw_free_scene(c->redraw_scene);
 	cmdq_free(c->queue);
 
@@ -2694,10 +2729,7 @@ server_client_dispatch(struct imsg *imsg, void *arg)
 		old_sy = c->tty.sy;
 		tty_resize(&c->tty);
 		tty_repeat_requests(&c->tty, 0);
-		recalculate_sizes();
-		server_redraw_client(c);
-		if (c->session != NULL)
-			server_client_fire_resized(c, old_sx, old_sy);
+		server_client_apply_resize(c, old_sx, old_sy);
 		break;
 	case MSG_EXITING:
 		if (datalen != 0)
