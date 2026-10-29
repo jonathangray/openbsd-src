@@ -43,6 +43,26 @@ bitmap_clear(void *p, int b, u_int n)
 }
 
 static inline void
+bitmap_write(void *p, u_int v, int b, u_int n)
+{
+	int end = b + n;
+
+	for (; b < end; b++) {
+		if (v & 1)
+			__set_bit(b, p);
+		else
+			__clear_bit(b, p);
+		v >>= 1;
+	}
+}
+
+static inline void
+bitmap_set_value8(void *p, u_int v, int b)
+{
+	bitmap_write(p, v, b, 8);
+}
+
+static inline void
 bitmap_zero(void *p, u_int n)
 {
 	u_int *ptr = p;
