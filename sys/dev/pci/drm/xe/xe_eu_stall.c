@@ -377,9 +377,6 @@ exit:
  */
 static bool eu_stall_data_buf_poll(struct xe_eu_stall_data_stream *stream)
 {
-	STUB();
-	return false;
-#ifdef notyet
 	u32 read_ptr, write_ptr_reg, write_ptr, total_data = 0;
 	u32 buf_size = stream->per_xecore_buf_size;
 	struct per_xecore_buf *xecore_buf;
@@ -409,7 +406,6 @@ static bool eu_stall_data_buf_poll(struct xe_eu_stall_data_stream *stream)
 	mutex_unlock(&stream->xecore_buf_lock);
 
 	return min_data_present;
-#endif
 }
 
 static void clear_dropped_eviction_line_bit(struct xe_gt *gt, u16 group, u16 instance)
@@ -516,9 +512,6 @@ static ssize_t xe_eu_stall_stream_read_locked(struct xe_eu_stall_data_stream *st
 					      struct file *file, char __user *buf,
 					      size_t count)
 {
-	STUB();
-	return -ENOSYS;
-#ifdef notyet
 	struct xe_gt *gt = stream->gt;
 	size_t total_size = 0;
 	u16 group, instance;
@@ -545,7 +538,6 @@ static ssize_t xe_eu_stall_stream_read_locked(struct xe_eu_stall_data_stream *st
 	}
 	mutex_unlock(&stream->xecore_buf_lock);
 	return total_size ?: (ret ?: -EAGAIN);
-#endif
 }
 
 /*
@@ -644,9 +636,6 @@ static int xe_eu_stall_data_buf_alloc(struct xe_eu_stall_data_stream *stream,
 
 static int xe_eu_stall_stream_enable(struct xe_eu_stall_data_stream *stream)
 {
-	STUB();
-	return -ENOSYS;
-#ifdef notyet
 	u32 write_ptr_reg, write_ptr, read_ptr_reg, reg_value;
 	struct per_xecore_buf *xecore_buf;
 	struct xe_gt *gt = stream->gt;
@@ -700,7 +689,6 @@ static int xe_eu_stall_stream_enable(struct xe_eu_stall_data_stream *stream)
 	xe_gt_mcr_multicast_write(gt, XEHPC_EUSTALL_BASE, reg_value);
 
 	return 0;
-#endif
 }
 
 static void eu_stall_data_buf_poll_work_fn(struct work_struct *work)
@@ -721,9 +709,6 @@ static void eu_stall_data_buf_poll_work_fn(struct work_struct *work)
 static int xe_eu_stall_stream_init(struct xe_eu_stall_data_stream *stream,
 				   struct eu_stall_open_properties *props)
 {
-	STUB();
-	return -ENOSYS;
-#ifdef notyet
 	unsigned int max_wait_num_reports, xecore, last_xecore, num_xecores;
 	struct per_xecore_buf *xecore_buf;
 	struct xe_gt *gt = stream->gt;
@@ -764,7 +749,6 @@ static int xe_eu_stall_stream_init(struct xe_eu_stall_data_stream *stream,
 		xecore_buf->vaddr = stream->bo->vmap.vaddr + vaddr_offset;
 	}
 	return 0;
-#endif
 }
 
 #ifdef notyet
