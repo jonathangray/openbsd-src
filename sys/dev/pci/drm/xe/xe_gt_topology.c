@@ -144,8 +144,6 @@ bool xe_gt_topology_report_l3(struct xe_gt *gt)
 static void
 load_l3_bank_mask(struct xe_gt *gt, xe_l3_bank_mask_t l3_bank_mask)
 {
-	STUB();
-#ifdef notyet
 	struct xe_device *xe = gt_to_xe(gt);
 	struct xe_mmio *mmio = &gt->mmio;
 	u32 fuse3 = xe_mmio_read32(mmio, MIRROR_FUSE3);
@@ -204,7 +202,6 @@ load_l3_bank_mask(struct xe_gt *gt, xe_l3_bank_mask_t l3_bank_mask)
 
 		bitmap_from_arr32(l3_bank_mask, &mask, 32);
 	}
-#endif
 }
 
 static void
