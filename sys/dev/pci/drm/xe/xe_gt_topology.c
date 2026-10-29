@@ -345,9 +345,6 @@ bool xe_gt_has_compute_dss(struct xe_gt *gt, unsigned int dss)
 
 bool xe_gt_has_discontiguous_dss_groups(const struct xe_gt *gt)
 {
-	STUB();
-	return false;
-#ifdef notyet
 	unsigned int xecore;
 	int last_group = -1;
 	u16 group, instance;
@@ -360,5 +357,4 @@ bool xe_gt_has_discontiguous_dss_groups(const struct xe_gt *gt)
 		}
 	}
 	return false;
-#endif
 }
