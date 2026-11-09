@@ -1,4 +1,4 @@
-/*	$OpenBSD: fdt.c,v 1.42 2026/10/15 00:17:34 kirill Exp $	*/
+/*	$OpenBSD: fdt.c,v 1.44 2026/11/06 03:16:30 kettenis Exp $	*/
 
 /*
  * Copyright (c) 2009 Dariusz Swiderski <sfires@sfires.net>
@@ -1148,9 +1148,46 @@ OF_is_enabled(int handle)
 }
 
 int
+OF_getnextcells(int handle, const char *prop, const char *ncellsprop,
+    int offset, uint32_t *buf, int buflen)
+{
+	void *node = (char *)tree.header + handle;
+	uint32_t ncells, phandle;
+	char *data;
+	int i, len;
+
+	len = fdt_node_property(node, (char *)prop, &data);
+	if (len < 0 || offset + sizeof(uint32_t) > len)
+		return -1;
+	data += offset;
+	len -= offset;
+
+	phandle = bemtoh32(data);
+	handle = OF_getnodebyphandle(phandle);
+	if (handle == 0)
+		return -1;
+
+	ncells = OF_getpropint(handle, (char *)ncellsprop, 0) + 1;
+	if (ncells > buflen / sizeof(uint32_t)) {
+		panic("%s: %s is too large (%d)",
+		    __func__, ncellsprop, ncells);
+	}
+	if (ncells > len / sizeof(uint32_t))
+		return -1;
+	for (i = 0; i < ncells; i++) {
+		buf[i] = bemtoh32(data);
+		data += sizeof(uint32_t);
+		offset += sizeof(uint32_t);
+	}
+
+	return offset;
+}
+
+int
 OF_getindex(int handle, const char *entry, const char *prop)
 {
-	char names[1024];
+	void *node = (char *)tree.header + handle;
+	char *data;
 	char *name;
 	char *end;
 	int idx = 0;
@@ -1159,16 +1196,12 @@ OF_getindex(int handle, const char *entry, const char *prop)
 	if (entry == NULL)
 		return 0;
 
-	len = OF_getproplen(handle, (char *)prop);
+	len = fdt_node_property(node, (char *)prop, &data);
 	if (len <= 0)
 		return -1;
 
-	KASSERT(len <= sizeof(names));
-	if (len > sizeof(names))
-		return -1;
-	OF_getprop(handle, (char *)prop, names, sizeof(names));
-	end = names + len;
-	name = names;
+	end = data + len;
+	name = data;
 	while (name < end) {
 		if (strcmp(name, entry) == 0)
 			return idx;

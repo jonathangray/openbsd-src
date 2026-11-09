@@ -1,4 +1,4 @@
-/*	$OpenBSD: pf.c,v 1.1245 2026/10/24 21:53:16 sashan Exp $ */
+/*	$OpenBSD: pf.c,v 1.1250 2026/11/08 08:42:55 miod Exp $ */
 
 /*
  * Copyright (c) 2001 Daniel Hartmeier
@@ -579,7 +579,7 @@ pf_source_find(struct pf_sourcelim *srlim, const struct pf_source *key)
 	return (RBT_FIND(pf_source_tree, &srlim->pfsrlim_sources, key));
 }
 
-struct pf_src_tree tree_src_tracking;
+struct pf_src_tree tree_src_tracking = RB_INITIALIZER(tree_src_tracking);
 
 struct pf_state_tree_id tree_id;
 struct pf_state_list pf_state_list = PF_STATE_LIST_INITIALIZER(pf_state_list);
@@ -1340,6 +1340,7 @@ pf_state_insert(struct pfi_kif *kif, struct pf_state_key **skwp,
 		st->key[PF_SK_STACK] = sks;
 	} else if (pf_state_key_attach(sks, st, PF_SK_STACK) == NULL) {
 		pf_state_key_detach(st, PF_SK_WIRE);
+		pf_state_key_unref(skw);
 		PF_STATE_EXIT_WRITE();
 		return (-1);
 	}
@@ -1709,6 +1710,10 @@ pf_state_import(const struct pfsync_state *sp, int flags)
 		    ntohl(sp->creatorid));
 		return (EINVAL);
 	}
+
+	if ((ntohs(sp->state_flags) & PFSTATE_SETPRIO) &&
+	    (sp->set_prio[0] > IFQ_MAXPRIO || sp->set_prio[1] > IFQ_MAXPRIO))
+		return (EINVAL);
 
 	if ((kif = pfi_kif_get(sp->ifname, NULL)) == NULL) {
 		DPFPRINTF(LOG_NOTICE, "%s: unknown interface: %s", __func__,
@@ -2270,7 +2275,6 @@ pf_free_state(struct pf_state *st)
 			pf_rm_rule(NULL, ri->r);
 		pool_put(&pf_rule_item_pl, ri);
 	}
-	pf_normalize_tcp_cleanup(st);
 	pfi_kif_unref(st->kif, PFI_KIF_REF_STATE);
 	pf_state_list_remove(&pf_state_list, st);
 	if (st->tag)
@@ -8731,10 +8735,14 @@ done:
 		if (pd.pflog & PF_LOG_FORCE || r->log & PF_LOG_ALL)
 			pflog_packet(&pd, reason, r, a, ruleset, NULL);
 		if (st) {
-			SLIST_FOREACH(ri, &st->match_rules, entry)
-				if (ri->r->log & PF_LOG_ALL)
-					pflog_packet(&pd, reason, ri->r, a,
-					    ruleset, NULL);
+			mtx_enter(&st->mtx);
+			if (st->timeout != PFTM_UNLINKED) {
+				SLIST_FOREACH(ri, &st->match_rules, entry)
+					if (ri->r->log & PF_LOG_ALL)
+						pflog_packet(&pd, reason,
+						    ri->r, a, ruleset, NULL);
+			}
+			mtx_leave(&st->mtx);
 		}
 	}
 #endif	/* NPFLOG > 0 */
@@ -9137,6 +9145,7 @@ pf_state_unref(struct pf_state *st)
 		KASSERT((TAILQ_NEXT(st, entry_list) == NULL) ||
 		    (TAILQ_NEXT(st, entry_list) == _Q_INVALID));
 
+		pf_normalize_tcp_cleanup(st);
 		pf_state_key_unref(st->key[PF_SK_WIRE]);
 		pf_state_key_unref(st->key[PF_SK_STACK]);
 

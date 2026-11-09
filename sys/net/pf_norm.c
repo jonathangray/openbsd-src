@@ -1,4 +1,4 @@
-/*	$OpenBSD: pf_norm.c,v 1.239 2026/08/11 14:28:59 bluhm Exp $ */
+/*	$OpenBSD: pf_norm.c,v 1.241 2026/11/08 08:42:55 miod Exp $ */
 
 /*
  * Copyright 2001 Niels Provos <provos@citi.umich.edu>
@@ -105,7 +105,8 @@ struct pf_fragment_tag {
 	u_int16_t	 ft_maxlen;	/* maximum fragment payload length */
 };
 
-TAILQ_HEAD(pf_fragqueue, pf_fragment)	pf_fragqueue;
+TAILQ_HEAD(pf_fragqueue, pf_fragment)	pf_fragqueue =
+    TAILQ_HEAD_INITIALIZER(pf_fragqueue);
 
 static __inline int	 pf_frnode_compare(struct pf_frnode *,
 			    struct pf_frnode *);
@@ -163,8 +164,6 @@ pf_normalize_init(void)
 
 	pool_sethiwat(&pf_frag_pl, PFFRAG_FRAG_HIWAT);
 	pool_sethardlimit(&pf_frent_pl, PFFRAG_FRENT_HIWAT);
-
-	TAILQ_INIT(&pf_fragqueue);
 
 	PF_FRAG_LOCK_INIT();
 }
@@ -951,6 +950,7 @@ pf_refragment6(struct mbuf **m0, struct m_tag *mtag, struct sockaddr_in6 *dst,
 	u_int16_t		 hdrlen, extoff, maxlen;
 	u_int8_t		 proto;
 	int			 error;
+	int			 flags = 0;
 
 	hdrlen = ftag->ft_hdrlen;
 	extoff = ftag->ft_extoff;
@@ -995,22 +995,24 @@ pf_refragment6(struct mbuf **m0, struct m_tag *mtag, struct sockaddr_in6 *dst,
 		return (PF_DROP);
 	}
 
+	if (ifp == NULL) {
+		switch (atomic_load_int(&ip6_forwarding)) {
+		case 2:
+			SET(flags, IPV6_FORWARDING_IPSEC);
+			/* FALLTHROUGH */
+		case 1:
+			SET(flags, IPV6_FORWARDING);
+			break;
+		default:
+			ip6stat_inc(ip6s_cantforward);
+			ml_purge(&ml);
+			return (PF_DROP);
+		}
+	}
+
 	while ((m = ml_dequeue(&ml)) != NULL) {
 		m->m_pkthdr.pf.flags |= PF_TAG_REFRAGMENTED;
 		if (ifp == NULL) {
-			int flags = 0;
-
-			switch (atomic_load_int(&ip6_forwarding)) {
-			case 2:
-				SET(flags, IPV6_FORWARDING_IPSEC);
-				/* FALLTHROUGH */
-			case 1:
-				SET(flags, IPV6_FORWARDING);
-				break;
-			default:
-				ip6stat_inc(ip6s_cantforward);
-				return (PF_DROP);
-			}
 			ip6_forward(m, NULL, flags);
 		} else if ((u_long)m->m_pkthdr.len <= ifp->if_mtu) {
 			ifp->if_output(ifp, m, sin6tosa(dst), rt);

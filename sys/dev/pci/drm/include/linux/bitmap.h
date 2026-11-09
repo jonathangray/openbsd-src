@@ -1,4 +1,4 @@
-/*	$OpenBSD: bitmap.h,v 1.12 2026/10/20 11:59:12 jsg Exp $	*/
+/*	$OpenBSD: bitmap.h,v 1.13 2026/10/29 11:30:38 jsg Exp $	*/
 /*
  * Copyright (c) 2013, 2014, 2015 Mark Kettenis
  *

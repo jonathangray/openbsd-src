@@ -1,4 +1,4 @@
-/*	$OpenBSD: x509.c,v 1.136 2026/10/09 08:34:39 tb Exp $ */
+/*	$OpenBSD: x509.c,v 1.139 2026/11/03 14:58:42 tb Exp $ */
 /*
  * Copyright (c) 2022 Theo Buehler <tb@openbsd.org>
  * Copyright (c) 2021 Claudio Jeker <claudio@openbsd.org>
@@ -328,6 +328,7 @@ x509_location(const char *fn, const char *descr, GENERAL_NAME *location,
     char **out)
 {
 	const unsigned char *data;
+	const char *proto;
 	int length;
 
 	assert(*out == NULL);
@@ -345,7 +346,31 @@ x509_location(const char *fn, const char *descr, GENERAL_NAME *location,
 		return 0;
 	}
 
-	if ((*out = strndup(data, length)) == NULL)
+	/*
+	 * Accept unknown protocols without normalizing for simplicity.
+	 * The specification of all accessLocation entries in extensions
+	 * requires the presence of one particular scheme in CA preference
+	 * order, which callers honor by remembering the first match. The
+	 * schemes always are rsync:// or https:// but that might change.
+	 */
+	proto = "";
+
+	/* data may not be NUL terminated, so be careful not to overread. */
+	if ((size_t)length <= RSYNC_PROTO_LEN ||
+	    (size_t)length <= HTTPS_PROTO_LEN) {
+		warnx("%s: RFC 6487 section 4.8: %s short location", fn, descr);
+		return 0;
+	} else if (strncasecmp(data, RSYNC_PROTO, RSYNC_PROTO_LEN) == 0) {
+		proto = RSYNC_PROTO;
+		data += RSYNC_PROTO_LEN;
+		length -= RSYNC_PROTO_LEN;
+	} else if (strncasecmp(data, HTTPS_PROTO, HTTPS_PROTO_LEN) == 0) {
+		proto = HTTPS_PROTO;
+		data += HTTPS_PROTO_LEN;
+		length -= HTTPS_PROTO_LEN;
+	}
+
+	if (asprintf(out, "%s%.*s", proto, length, data) == -1)
 		err(1, NULL);
 
 	return 1;
@@ -479,11 +504,12 @@ x509_valid_issuer_name(const char *fn, const X509_NAME *xn)
 }
 
 /*
- * Check ASN1_INTEGER is non-negative and fits in 20 octets.
+ * Check ASN1_INTEGER is non-negative (or positive) and fits in 20 octets.
  * Returns allocated BIGNUM if true, NULL otherwise.
  */
 static BIGNUM *
-x509_seqnum_to_bn(const char *fn, const char *descr, const ASN1_INTEGER *i)
+x509_seqnum_to_bn(const char *fn, const char *descr, const ASN1_INTEGER *i,
+    int exclude_zero)
 {
 	BIGNUM *bn = NULL;
 
@@ -492,8 +518,9 @@ x509_seqnum_to_bn(const char *fn, const char *descr, const ASN1_INTEGER *i)
 		goto out;
 	}
 
-	if (BN_is_negative(bn)) {
-		warnx("%s: %s should be non-negative", fn, descr);
+	if (BN_is_negative(bn) || (exclude_zero && BN_is_zero(bn))) {
+		warnx("%s: %s should be %s", fn, descr,
+		    exclude_zero ? "positive" : "non-negative");
 		goto out;
 	}
 
@@ -524,7 +551,7 @@ x509_convert_seqnum(const char *fn, const char *descr, const ASN1_INTEGER *i)
 	if (i == NULL)
 		goto out;
 
-	if ((bn = x509_seqnum_to_bn(fn, descr, i)) == NULL)
+	if ((bn = x509_seqnum_to_bn(fn, descr, i, 0)) == NULL)
 		goto out;
 
 	if ((s = BN_bn2hex(bn)) == NULL)
@@ -535,12 +562,32 @@ x509_convert_seqnum(const char *fn, const char *descr, const ASN1_INTEGER *i)
 	return s;
 }
 
+/*
+ * Check seqnum is non-negative and fits into 20 octets:
+ *   RFC 5280: CRLNumber ::= INTEGER (0..MAX)
+ *   RFC 9286: manifestNumber  INTEGER (0..MAX)
+ */
 int
 x509_valid_seqnum(const char *fn, const char *descr, const ASN1_INTEGER *i)
 {
 	BIGNUM *bn;
 
-	if ((bn = x509_seqnum_to_bn(fn, descr, i)) == NULL)
+	if ((bn = x509_seqnum_to_bn(fn, descr, i, 0)) == NULL)
+		return 0;
+
+	BN_free(bn);
+	return 1;
+}
+
+/*
+ * RFC 5280, 4.1.2.2, RFC 6487, serialNumber is positive (also eid3200).
+ */
+int
+x509_valid_serial(const char *fn, const char *descr, const ASN1_INTEGER *i)
+{
+	BIGNUM *bn;
+
+	if ((bn = x509_seqnum_to_bn(fn, descr, i, 1)) == NULL)
 		return 0;
 
 	BN_free(bn);
