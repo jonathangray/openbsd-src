@@ -1,4 +1,4 @@
-/* $OpenBSD: window-panes.c,v 1.7 2026/10/29 09:45:10 nicm Exp $ */
+/* $OpenBSD: window-panes.c,v 1.9 2026/11/25 11:21:08 nicm Exp $ */
 
 /*
  * Copyright (c) 2026 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -198,14 +198,29 @@ window_panes_get_geometry(struct window_pane *wp, struct layout_cell *root,
     u_int osx, u_int osy, u_int dsx, u_int dsy, u_int *xp, u_int *yp,
     u_int *sxp, u_int *syp)
 {
+	struct window		*w = wp->window;
 	struct layout_cell	*lc = wp->saved_layout_cell;
-	int			 status;
+	int			 status, xoff, yoff;
 	u_int			 x, y, sx, sy, x2, y2;
 
 	if (lc == NULL)
 		lc = wp->layout_cell;
 	if (lc == NULL || osx == 0 || osy == 0 || dsx == 0 || dsy == 0)
 		return (0);
+
+	/*
+	 * Single pane cannot zoom; the mode screen is already inside the
+	 * border, so fill it.
+	 */
+	if (wp->saved_layout_cell == NULL &&
+	    window_border_type_is_separate(w) &&
+	    window_count_panes(w, 0) == 1) {
+		*xp = 0;
+		*yp = 0;
+		*sxp = dsx;
+		*syp = dsy;
+		return (1);
+	}
 
 	if (osx <= dsx && osy <= dsy) {
 		x = lc->g.xoff;
@@ -235,8 +250,15 @@ window_panes_get_geometry(struct window_pane *wp, struct layout_cell *root,
 	if (sx == 0 || sy == 0)
 		return (0);
 
-	status = window_get_pane_status(wp->window);
-	if (layout_add_horizontal_border(root, lc, status) && sy > 1) {
+	xoff = x;
+	yoff = y;
+	layout_apply_borders(w, root, lc, &xoff, &yoff, &sx, &sy);
+	x = xoff;
+	y = yoff;
+
+	status = window_get_pane_status(w);
+	if (layout_add_horizontal_border(root, lc, status) &&
+	    !window_border_type_is_separate(w) && sy > 1) {
 		if (status == PANE_STATUS_TOP)
 			y++;
 		sy--;
@@ -421,6 +443,46 @@ window_panes_mark_pane_status_borders(u_char *map, struct window *w,
 			y = y2 - 1;
 		}
 		window_panes_mark_hline(map, dsx, dsy, x, x2, y);
+	}
+}
+
+/* Mark a full rectangle around each tiled pane for separate borders. */
+static void
+window_panes_mark_pane_border_separate(u_char *map, struct window *w,
+    struct layout_cell *root, u_int osx, u_int osy, u_int dsx, u_int dsy)
+{
+	struct window_pane	*wp;
+	u_int			 x, y, sx, sy;
+	int			 left, right, top, bottom;
+
+	TAILQ_FOREACH(wp, &w->panes, entry) {
+		if (window_panes_pane_floating(wp))
+			continue;
+		if (!window_panes_get_geometry(wp, root, osx, osy, dsx, dsy, &x,
+		    &y, &sx, &sy))
+			continue;
+
+		left = (int)x - 1;
+		right = (int)x + (int)sx;
+		top = (int)y - 1;
+		bottom = (int)y + (int)sy;
+
+		if (top >= 0) {
+			window_panes_mark_hline(map, dsx, dsy, left, right + 1,
+			    top);
+		}
+		if (bottom < (int)dsy) {
+			window_panes_mark_hline(map, dsx, dsy, left, right + 1,
+			    bottom);
+		}
+		if (left >= 0) {
+			window_panes_mark_vline(map, dsx, dsy, left, top,
+			    bottom + 1);
+		}
+		if (right < (int)dsx) {
+			window_panes_mark_vline(map, dsx, dsy, right, top,
+			    bottom + 1);
+		}
 	}
 }
 
@@ -614,10 +676,16 @@ window_panes_draw_borders(struct screen_write_ctx *ctx, struct window *w,
 		return;
 
 	map = xcalloc(dsx, dsy);
-	window_panes_mark_borders_cell(map, lc, osx, osy, dsx, dsy);
-	window_panes_mark_pane_status_borders(map, w, lc, osx, osy, dsx,
-	    dsy);
-	window_panes_mark_border_joins_cell(map, lc, osx, osy, dsx, dsy);
+	if (window_border_type_is_separate(w) &&
+	    window_count_panes(w, 0) > 1) {
+		window_panes_mark_pane_border_separate(map, w, lc, osx, osy, dsx,
+		    dsy);
+	} else if (!window_border_type_is_separate(w)) {
+		window_panes_mark_borders_cell(map, lc, osx, osy, dsx, dsy);
+		window_panes_mark_pane_status_borders(map, w, lc, osx, osy, dsx,
+		    dsy);
+		window_panes_mark_border_joins_cell(map, lc, osx, osy, dsx, dsy);
+	}
 
 	for (yy = 0; yy < dsy; yy++) {
 		for (xx = 0; xx < dsx; xx++) {
@@ -863,6 +931,8 @@ window_panes_draw_screen(struct window_mode_entry *wme)
 	struct grid_cell		 border_gc;
 	u_int				 osx, osy, sx, sy;
 
+	if (data->session->curw == NULL)
+		return;
 	if (!window_panes_get_source(data, NULL, NULL, &w))
 		return;
 	root = w->saved_layout_root;
@@ -950,6 +1020,7 @@ window_panes_init(struct window_mode_entry *wme, struct cmdq_item *item,
 	wme->data = data = xcalloc(1, sizeof *data);
 	data->wp = wp;
 	data->session = s;
+	session_add_ref(s, __func__);
 
 	screen_init(&data->screen, sx, sy, 0);
 	data->screen.mode &= ~MODE_CURSOR;
@@ -1023,6 +1094,7 @@ window_panes_free(struct window_mode_entry *wme)
 		cmdq_continue(data->item);
 	if (data->client != NULL)
 		server_client_unref(data->client);
+	session_remove_ref(data->session, __func__);
 	free(data);
 }
 
@@ -1125,7 +1197,7 @@ window_panes_get_target(struct window_mode_entry *wme, key_code key,
 	struct window_panes_modedata	*data = wme->data;
 	u_int				 x, y;
 
-	if (data->ignore_keys)
+	if (data->ignore_keys || data->session->curw == NULL)
 		return (NULL);
 
 	if (KEYC_IS_MOUSE(key)) {

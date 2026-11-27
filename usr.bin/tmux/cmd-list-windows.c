@@ -1,4 +1,4 @@
-/* $OpenBSD: cmd-list-windows.c,v 1.52 2026/10/09 13:12:14 nicm Exp $ */
+/* $OpenBSD: cmd-list-windows.c,v 1.54 2026/11/21 12:52:38 nicm Exp $ */
 
 /*
  * Copyright (c) 2007 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -47,7 +47,7 @@ const struct cmd_entry cmd_list_windows_entry = {
 	.alias = "lsw",
 
 	.args = { "aF:f:O:rt:", 0, 0, NULL },
-	.usage = "[-ar] [-F format] [-f filter] [-O order]"
+	.usage = "[-ar] [-F format] [-f filter] [-O order] "
 		 CMD_TARGET_SESSION_USAGE,
 
 	.target = { 't', CMD_FIND_SESSION, 0 },
@@ -112,6 +112,7 @@ cmd_list_windows_exec(struct cmd *self, struct cmdq_item *item)
 
 		format_free(ft);
 	}
+	free(l);
 
 	return (CMD_RETURN_NORMAL);
 }

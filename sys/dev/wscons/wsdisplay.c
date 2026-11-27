@@ -1,4 +1,4 @@
-/* $OpenBSD: wsdisplay.c,v 1.158 2026/10/08 18:19:31 miod Exp $ */
+/* $OpenBSD: wsdisplay.c,v 1.162 2026/11/26 19:00:36 miod Exp $ */
 /* $NetBSD: wsdisplay.c,v 1.82 2005/02/27 00:27:52 perry Exp $ */
 
 /*
@@ -94,6 +94,7 @@ struct wsscreen {
 #define SCR_WAITACTIVE 2	/* someone waiting on activation */
 #define SCR_GRAPHICS 4		/* graphics mode, no text (emulation) output */
 #define	SCR_DUMBFB 8		/* in use as dumb fb (iff SCR_GRAPHICS) */
+#define SCR_DELETING 16		/* reserved by wsdisplay_delscreen */
 
 #ifdef WSDISPLAY_COMPAT_USL
 	const struct wscons_syncops *scr_syncops;
@@ -325,8 +326,8 @@ wsscreen_detach(struct wsscreen *scr)
 	int ccol, crow; /* XXX */
 
 	if (WSSCREEN_HAS_TTY(scr)) {
-		timeout_del(&scr->scr_tty->t_rstrt_to);
-		ttyfree(scr->scr_tty);
+		ttydetach(scr->scr_tty);
+		scr->scr_tty = NULL;
 	}
 	(*scr->scr_dconf->wsemul->detach)(scr->scr_dconf->wsemulcookie,
 	    &ccol, &crow);
@@ -485,13 +486,15 @@ wsdisplay_delscreen(struct wsdisplay_softc *sc, int idx, int flags)
 
 	if (ISSET(sc->sc_flags, SC_SWITCHPENDING))
 		return (EBUSY);
-	if (scr->scr_dconf == &wsdisplay_console_conf ||
+	if (ISSET(scr->scr_flags, SCR_DELETING) ||
+	    scr->scr_dconf == &wsdisplay_console_conf ||
 #ifdef WSDISPLAY_COMPAT_USL
 	    scr->scr_syncops ||
 #endif
 	    ((scr->scr_flags & SCR_OPEN) && !(flags & WSDISPLAY_DELSCR_FORCE)))
 		return (EBUSY);
 
+	SET(scr->scr_flags, SCR_DELETING);
 	wsdisplay_closescreen(sc, scr);
 
 	/*
@@ -862,6 +865,9 @@ wsdisplayopen(dev_t dev, int flag, int mode, struct proc *p)
 	if (WSDISPLAYSCREEN(dev) >= WSDISPLAY_MAXSCREEN)
 		return (ENXIO);
 	if ((scr = sc->sc_scr[WSDISPLAYSCREEN(dev)]) == NULL)
+		return (ENXIO);
+
+	if (ISSET(scr->scr_flags, SCR_DELETING))
 		return (ENXIO);
 
 	if (WSSCREEN_HAS_TTY(scr)) {
@@ -1877,6 +1883,15 @@ wsdisplay_switch(struct device *dev, int no, int waitok)
 		return (res);
 	}
 
+	/* A resume wait above may have changed either screen. */
+	if ((no != WSDISPLAY_NULLSCREEN &&
+	    (sc->sc_scr[no] == NULL ||
+	    ISSET(sc->sc_scr[no]->scr_flags, SCR_DELETING))) ||
+	    (sc->sc_focus && ISSET(sc->sc_focus->scr_flags, SCR_DELETING))) {
+		splx(s);
+		return (EBUSY);
+	}
+
 	if ((sc->sc_focus && no == sc->sc_focusidx) ||
 	    (sc->sc_focus == NULL && no == WSDISPLAY_NULLSCREEN)) {
 		splx(s);
@@ -1924,7 +1939,7 @@ wsdisplay_switch(struct device *dev, int no, int waitok)
 }
 
 void
-wsdisplay_reset(struct device *dev, enum wsdisplay_resetops op)
+wsdisplay_reset(struct device *dev)
 {
 	struct wsdisplay_softc *sc = (struct wsdisplay_softc *)dev;
 	struct wsscreen *scr;
@@ -1934,15 +1949,8 @@ wsdisplay_reset(struct device *dev, enum wsdisplay_resetops op)
 	if (!scr)
 		return;
 
-	switch (op) {
-	case WSDISPLAY_RESETEMUL:
-		(*scr->scr_dconf->wsemul->reset)(scr->scr_dconf->wsemulcookie,
-		    WSEMUL_RESET);
-		break;
-	case WSDISPLAY_RESETCLOSE:
-		wsdisplay_closescreen(sc, scr);
-		break;
-	}
+	(*scr->scr_dconf->wsemul->reset)(scr->scr_dconf->wsemulcookie,
+	    WSEMUL_RESET);
 }
 
 #ifdef WSDISPLAY_COMPAT_USL
@@ -1953,6 +1961,8 @@ int
 wsscreen_attach_sync(struct wsscreen *scr, const struct wscons_syncops *ops,
     void *cookie)
 {
+	if (ISSET(scr->scr_flags, SCR_DELETING))
+		return (EBUSY);
 	if (scr->scr_syncops) {
 		/*
 		 * The screen is already claimed.
@@ -3398,6 +3408,7 @@ void
 mouse_copy_selection(struct wsscreen *scr)
 {
 	struct wsscreen_internal *dconf = scr->scr_dconf;
+	char *copybuffer = scr->sc->sc_copybuffer;
 	struct wsdisplay_charcell cell;
 	u_int current = 0;
 	u_int blank = current;
@@ -3411,7 +3422,8 @@ mouse_copy_selection(struct wsscreen *scr)
 	while (sel_cur <= sel_end && current < buf_end - 1) {
 		if (GETCHAR(scr, sel_cur, &cell) != 0)
 			break;
-		scr->sc->sc_copybuffer[current] = cell.uc;
+		if (copybuffer != NULL)
+			copybuffer[current] = cell.uc;
 		if (!IS_SPACE(cell.uc))
 			blank = current + 1; /* first blank after non-blank */
 		current++;
@@ -3420,13 +3432,15 @@ mouse_copy_selection(struct wsscreen *scr)
 			 * If we are on the last column of the screen,
 			 * insert a carriage return.
 			 */
-			scr->sc->sc_copybuffer[blank] = '\r';
+			if (copybuffer != NULL)
+				copybuffer[blank] = '\r';
 			current = ++blank;
 		}
 		sel_cur++;
 	}
 
-	scr->sc->sc_copybuffer[current] = '\0';
+	if (copybuffer != NULL)
+		copybuffer[current] = '\0';
 }
 
 /*
@@ -3435,17 +3449,20 @@ mouse_copy_selection(struct wsscreen *scr)
 void
 mouse_paste(struct wsscreen *scr)
 {
-	char *current = scr->sc->sc_copybuffer;
+	char *copybuffer = scr->sc->sc_copybuffer;
 	struct tty *tp;
 	u_int len;
+
+	if (copybuffer == NULL)
+		return;
 
 	if (ISSET(scr->sc->sc_flags, SC_PASTE_AVAIL)) {
 		if (!WSSCREEN_HAS_TTY(scr))
 			return;
 
 		tp = scr->scr_tty;
-		for (len = strlen(scr->sc->sc_copybuffer); len != 0; len--)
-			(*linesw[tp->t_line].l_rint)(*current++, tp);
+		for (len = strlen(copybuffer); len != 0; len--)
+			(*linesw[tp->t_line].l_rint)(*copybuffer++, tp);
 	}
 }
 
@@ -3486,15 +3503,19 @@ allocate_copybuffer(struct wsdisplay_softc *sc)
 			size = (current->ncols + 1) * current->nrows;
 		screens_list++;
 	}
-	if (size != sc->sc_copybuffer_size && sc->sc_copybuffer_size != 0) {
-		bzero(sc->sc_copybuffer, sc->sc_copybuffer_size);
-		free(sc->sc_copybuffer, M_DEVBUF, sc->sc_copybuffer_size);
-	}
-	if ((sc->sc_copybuffer = (char *)malloc(size, M_DEVBUF, M_NOWAIT)) ==
-	    NULL) {
-		printf("%s: couldn't allocate copy buffer\n",
-		    sc->sc_dv.dv_xname);
-		size = 0;
+	if (size != sc->sc_copybuffer_size) {
+		if (sc->sc_copybuffer_size != 0) {
+			explicit_bzero(sc->sc_copybuffer,
+			    sc->sc_copybuffer_size);
+			free(sc->sc_copybuffer, M_DEVBUF,
+			    sc->sc_copybuffer_size);
+		}
+		sc->sc_copybuffer = (char *)malloc(size, M_DEVBUF, M_NOWAIT);
+		if (sc->sc_copybuffer == NULL) {
+			printf("%s: couldn't allocate copy buffer\n",
+			    sc->sc_dv.dv_xname);
+			size = 0;
+		}
 	}
 	sc->sc_copybuffer_size = size;
 	splx(s);

@@ -1,4 +1,4 @@
-/* $OpenBSD: server-client.c,v 1.531 2026/10/29 12:59:16 nicm Exp $ */
+/* $OpenBSD: server-client.c,v 1.542 2026/11/26 15:59:01 nicm Exp $ */
 
 /*
  * Copyright (c) 2009 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -175,6 +175,7 @@ server_client_create(int fd)
 	setblocking(fd, 0);
 
 	c = xcalloc(1, sizeof *c);
+	c->tty.fg = c->tty.bg = -1;
 	c->references = 1;
 	c->peer = proc_add_peer(server_proc, fd, server_client_dispatch, c);
 
@@ -438,6 +439,9 @@ server_client_lost(struct client *c)
 	TAILQ_INSERT_TAIL(&dead_clients, c, entry);
 	log_debug("lost client %p", c);
 
+	if (c->session != NULL && c->session->curw != NULL)
+		window_update_focus(c->session->curw->window);
+
 	cmd_wait_for_client_lost(c);
 	cmdq_next(c);
 
@@ -542,7 +546,7 @@ server_client_suspend(struct client *c)
 {
 	struct session	*s = c->session;
 
-	if (s == NULL || (c->flags & CLIENT_UNATTACHEDFLAGS))
+	if (s == NULL || (c->flags & (CLIENT_UNATTACHEDFLAGS|CLIENT_CONTROL)))
 		return;
 
 	tty_stop_tty(&c->tty);
@@ -654,13 +658,14 @@ server_client_check_mouse_in_pane(struct window_pane *wp, int px, int py,
 {
 	struct window		*w = wp->window;
 	struct window_pane	*fwp;
-	int			 pane_status, sb_w, sb_pad;
+	int			 pane_status, sb_w, sb_pad, separate;
 	int			 pane_status_line, sl_top, sl_bottom;
 	int			 bdr_bottom, bdr_top, bdr_left, bdr_right;
 	int			 sb_start, sb_end, sb_overlay;
 
 	pane_status = window_pane_get_pane_status(wp);
 	sb_overlay = window_pane_scrollbar_overlay(wp);
+	separate = window_border_type_is_separate(w);
 
 	if (window_pane_scrollbar_visible(wp)) {
 		sb_w = wp->scrollbar_style.width;
@@ -713,8 +718,10 @@ server_client_check_mouse_in_pane(struct window_pane *wp, int px, int py,
 	    (wp->yoff == 0 && py < (int)wp->sy) ||
 	    (py >= wp->yoff && py < wp->yoff + (int)wp->sy)) &&
 	    ((w->sb_pos == PANE_SCROLLBARS_RIGHT &&
+	    px >= wp->xoff &&
 	    px < wp->xoff + (int)wp->sx + sb_pad + sb_w) ||
 	    (w->sb_pos == PANE_SCROLLBARS_LEFT &&
+	    px >= wp->xoff - sb_pad - sb_w &&
 	    px < wp->xoff + (int)wp->sx - sb_pad - sb_w))) {
 		/* Check if in the scrollbar. */
 		if ((w->sb_pos == PANE_SCROLLBARS_RIGHT &&
@@ -734,12 +741,12 @@ server_client_check_mouse_in_pane(struct window_pane *wp, int px, int py,
 				return (KEYC_MOUSE_LOCATION_SCROLLBAR_SLIDER);
 			} else /* py > sl_bottom */
 				return (KEYC_MOUSE_LOCATION_SCROLLBAR_DOWN);
-		} else if (window_pane_is_floating(wp) &&
-		    window_pane_get_pane_lines(wp) != PANE_LINES_NONE &&
+		} else if ((separate || (window_pane_is_floating(wp) &&
+		    window_pane_get_pane_lines(wp) != PANE_LINES_NONE)) &&
 		    (px == bdr_left ||
 		    py == wp->yoff - 1 ||
 		    py == wp->yoff + (int)wp->sy)) {
-			/* Floating pane left, bottom or top border. */
+			/* Floating or separate left, bottom or top border. */
 			return (KEYC_MOUSE_LOCATION_BORDER);
 		} else {
 			/* Must be inside the pane. */
@@ -774,8 +781,8 @@ server_client_check_mouse_in_pane(struct window_pane *wp, int px, int py,
 			    py <= fwp->yoff + (int)fwp->sy) {
 				if (px == bdr_right)
 					break;
-				if (window_pane_is_floating(wp)) {
-					/* Floating pane, check left border. */
+				if (window_pane_is_floating(wp) || separate) {
+					/* Also check left border. */
 					if (px == bdr_left)
 						break;
 				}
@@ -1279,8 +1286,7 @@ have_event:
 	if (b & MOUSE_MASK_SHIFT)
 		key |= KEYC_SHIFT;
 
-	if (log_get_level() != 0)
-		log_debug("mouse key is %s", key_string_lookup_key (key, 1));
+	log_debug("mouse key is %s", key_string_lookup_key (key, 1));
 	return (key);
 }
 
@@ -2214,13 +2220,13 @@ server_client_prompt_cursor(struct client *c, struct window_pane *wp, int *mode,
 	*mode &= ~MODE_CURSOR;
 
 	tty_window_offset(tty, &ox, &oy, &sx, &sy);
-	if (status_at_line(c) == 0)
+	if (options_get_number(c->session->options, "status-position") == 0)
 		py = wp->yoff;
 	else
 		py = wp->yoff + wp->sy - 1;
 	px = wp->xoff + wp->prompt_cx;
 	if (px < (int)ox || px > (int)(ox + sx) ||
-	    py < (int)oy || py > (int)(oy + sy))
+	    py < (int)oy || py >= (int)(oy + sy))
 		return (1);
 
 	*cx = px - ox;
@@ -2252,9 +2258,9 @@ server_client_reset_state(struct client *c)
 	struct tty		*tty = &c->tty;
 	struct window		*w = c->session->curw->window;
 	struct window_pane	*wp = w->active, *loop;
-	struct screen		*s = NULL;
+	struct screen		*s = NULL, prompt_screen;
 	struct options		*oo = c->session->options;
-	int			 mode = 0, cursor, flags, pane_mode = 0;
+	int			 mode = 0, cursor, flags, pending = 0;
 	u_int			 cx = 0, cy = 0, ox, oy, sx, sy, prompt = 0;
 	u_int			 sb_w;
 	struct visible_ranges	*r;
@@ -2276,10 +2282,8 @@ server_client_reset_state(struct client *c)
 		s = c->status.active;
 	if (s != NULL)
 		mode = s->mode;
-	if (log_get_level() != 0) {
-		log_debug("%s: client %s mode %s", __func__, c->name,
-		    screen_mode_to_string(mode));
-	}
+	log_debug("%s: client %s mode %s", __func__, c->name,
+	    screen_mode_to_string(mode));
 
 	/* Reset region and margin. */
 	tty_region_off(tty);
@@ -2307,10 +2311,20 @@ server_client_reset_state(struct client *c)
 		} else {
 			prompt = server_client_prompt_cursor(c, wp, &mode, &cx,
 			    &cy);
+			if (prompt) {
+				memset(&prompt_screen, 0, sizeof prompt_screen);
+				prompt_screen.ccolour = -1;
+				prompt_set_cursor(wp->prompt, &prompt_screen);
+				s = &prompt_screen;
+				mode &= ~MODE_CURSOR_BLINKING_SET;
+			}
 		}
 		if (!prompt) {
 			cursor = 0;
-			pane_mode = s->mode;
+			if ((s->mode & MODE_SYNC) ||
+			    s->write_start != s->write_end ||
+			    s->scroll_lines != 0)
+				pending = 1;
 
 			tty_window_offset(tty, &ox, &oy, &sx, &sy);
 			if (wp->xoff + (int)s->cx >= (int)ox &&
@@ -2350,7 +2364,7 @@ server_client_reset_state(struct client *c)
 		}
 	} else if (s == NULL)
 		mode &= ~MODE_CURSOR;
-	if (~pane_mode & MODE_SYNC) {
+	if (!pending) {
 		log_debug("%s: cursor to %u,%u", __func__, cx, cy);
 		tty_cursor(tty, cx, cy);
 	} else {
@@ -2674,6 +2688,7 @@ server_client_check_redraw(struct client *c)
 			server_client_set_path(c);
 		}
 		server_client_set_progress_bar(c);
+		server_client_set_program_status(c);
 		redraw_screen(c);
 		redraw_client_damage(c);
 	}
@@ -2753,6 +2768,32 @@ server_client_set_progress_bar(struct client *c)
 		return;
 	memcpy(&c->progress_bar, pane_pb, sizeof c->progress_bar);
 	tty_set_progress_bar(&c->tty, &c->progress_bar);
+}
+
+/* Set the outer terminal's program status from the active pane. */
+void
+server_client_set_program_status(struct client *c)
+{
+	struct session		*s = c->session;
+	struct window_pane	*wp = NULL;
+
+	if (s != NULL && s->curw != NULL)
+		wp = s->curw->window->active;
+	tty_set_program_status(&c->tty, wp);
+}
+
+/* Forward a status change to clients showing the pane as active. */
+void
+server_client_program_status_changed(struct window_pane *wp)
+{
+	struct client	*c;
+	struct session	*s;
+
+	TAILQ_FOREACH(c, &clients, entry) {
+		s = c->session;
+		if (s != NULL && s->curw != NULL && s->curw->window->active == wp)
+			tty_set_program_status(&c->tty, wp);
+	}
 }
 
 /* Dispatch message from client. */
@@ -3172,12 +3213,17 @@ server_client_get_cwd(struct client *c, struct session *s)
 static uint64_t
 server_client_control_flags(struct client *c, const char *next)
 {
+	u_int	pause_age;
+	int	n;
+
 	if (strcmp(next, "pause-after") == 0) {
 		c->pause_age = 0;
 		return (CLIENT_CONTROL_PAUSEAFTER);
 	}
-	if (sscanf(next, "pause-after=%u", &c->pause_age) == 1) {
-		c->pause_age *= 1000;
+	if (sscanf(next, "pause-after=%u%n", &pause_age, &n) == 1 &&
+	    next[n] == '\0' &&
+	    pause_age <= UINT_MAX / 1000) {
+		c->pause_age = pause_age * 1000;
 		return (CLIENT_CONTROL_PAUSEAFTER);
 	}
 	if (strcmp(next, "no-output") == 0)

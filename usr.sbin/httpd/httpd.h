@@ -1,4 +1,4 @@
-/*	$OpenBSD: httpd.h,v 1.191 2026/11/05 06:04:16 rsadowski Exp $	*/
+/*	$OpenBSD: httpd.h,v 1.197 2026/11/26 08:32:40 armani Exp $	*/
 
 /*
  * Copyright (c) 2006 - 2015 Reyk Floeter <reyk@openbsd.org>
@@ -284,8 +284,8 @@ struct range_data {
 struct client {
 	uint32_t		 clt_id;
 	pid_t			 clt_pid;
-	void			*clt_srv;
-	void			*clt_srv_conf;
+	struct server		*clt_srv;
+	struct server_config	*clt_srv_conf;
 	uint32_t		 clt_srv_id;
 	struct sockaddr_storage	 clt_srv_ss;
 	struct str_match	 clt_srv_match;
@@ -325,14 +325,17 @@ struct client {
 	struct evbuffer		*clt_srvevb;
 
 	struct evbuffer		*clt_log;
-	struct timeval		 clt_timeout;
 	struct timeval		 clt_tv_start;
 	struct timeval		 clt_tv_last;
-	struct event		 clt_inflightevt;
+	int			 clt_resp_flags;
 
 	SPLAY_ENTRY(client)	 clt_nodes;
 };
 SPLAY_HEAD(client_tree, client);
+
+/* response writer state */
+#define SERVER_RESP_S_STARTED		0x10	/* status line and headers sent */
+#define SERVER_RESP_S_NO_BODY		0x20	/* the body is dropped */
 
 #define SRVFLAG_INDEX			0x0000000000000001ULL
 #define SRVFLAG_NO_INDEX		0x0000000000000002ULL
@@ -691,6 +694,7 @@ int			 server_foreach(int (*)(struct server *,
 	struct server_config *, void *), void *);
 struct server		*server_byname(struct server *);
 struct server		*server_bysocket(struct server *);
+int			 server_current_time(char *, size_t);
 
 SPLAY_PROTOTYPE(client_tree, client, clt_nodes, server_client_cmp);
 
@@ -700,6 +704,9 @@ int			 server_httpdesc_init(struct client *);
 void			 server_read_http(struct bufferevent *, void *);
 void			 server_abort_http(struct client *, unsigned int,
     const char *);
+int			 server_http_access(struct client *,
+    struct server_config *);
+void			 server_http_wipe_auth(struct http_descriptor *);
 int			 server_custom_headers(struct server_config *,
     struct kvtree *, unsigned int);
 struct header_rule	*server_match_header_rule(struct server_config *,
@@ -729,6 +736,12 @@ const char		*server_http_host(struct sockaddr_storage *, char *,
 char			*server_http_parsehost(char *, char *, size_t, int *);
 ssize_t			 server_http_time(time_t, char *, size_t);
 int			 server_log_http(struct client *, unsigned int, size_t);
+int			 server_resp_start(struct client *, unsigned int,
+    struct kvtree *, off_t, int);
+int			 server_resp_body(struct client *, const void *, size_t);
+int			 server_resp_body_buffer(struct client *, struct evbuffer *);
+int			 server_resp_end(struct client *);
+int			 server_resp_writable(struct client *);
 
 /* server_file.c */
 int	 server_file(struct httpd *, struct client *);
@@ -789,6 +802,7 @@ void			 print_custom_header(const char *,
 int			 header_exists(struct server_config *, const char *);
 struct custom_header	*header_dup(const struct custom_header *);
 struct header_rule	*header_rule_dup(const struct header_rule *);
+int			 parse_url(const char *, char **, char **, char **);
 
 extern struct httpd *httpd_env;
 

@@ -1,4 +1,4 @@
-/*	$OpenBSD: cert.c,v 1.253 2026/11/03 14:58:42 tb Exp $ */
+/*	$OpenBSD: cert.c,v 1.257 2026/11/26 09:01:52 tb Exp $ */
 /*
  * Copyright (c) 2022,2025 Theo Buehler <tb@openbsd.org>
  * Copyright (c) 2021 Job Snijders <job@openbsd.org>
@@ -30,6 +30,7 @@
 #include <openssl/x509v3.h>
 
 #include "extern.h"
+#include "thread.h"
 
 int certid = TALSZ_MAX;
 
@@ -402,8 +403,7 @@ cert_compliant_ec_key(const char *fn, struct cert *cert)
 			warnx("%s: i2d_PUBKEY failed", fn);
 			return 0;
 		}
-		if (base64_encode(der, der_len, &cert->pubkey) == -1)
-			errx(1, "base64_encode");
+		base64_encode(der, der_len, &cert->pubkey);
 		free(der);
 	}
 
@@ -1089,6 +1089,38 @@ cert_policies(const char *fn, struct cert *cert, const X509_EXTENSION *ext)
 }
 
 /*
+ * The inherit element applies to an entire AF. We have IPv4 and/or IPv6,
+ * so inherit elements are at the start of cert->ips[] and/or at the end.
+ */
+
+static int
+cert_all_ips_inherit(const struct cert *cert)
+{
+	if (cert->num_ips == 1)
+		return cert->ips[0].type == CERT_IP_INHERIT;
+
+	if (cert->num_ips == 2)
+		return cert->ips[0].type == CERT_IP_INHERIT &&
+		    cert->ips[1].type == CERT_IP_INHERIT;
+
+	return 0;
+}
+
+static int
+cert_any_ip_inherits(const struct cert *cert)
+{
+	if (cert->num_ips == 0)
+		return 0;
+
+	if (cert->ips[0].type == CERT_IP_INHERIT)
+		return 1;
+	if (cert->ips[cert->num_ips - 1].type == CERT_IP_INHERIT)
+		return 1;
+
+	return 0;
+}
+
+/*
  * Parse an IP Resources X.509v3 extension, RFC 6487 4.8.10, with
  * syntax documented in RFC 3779 starting in section 2.2.
  * Returns zero on failure, non-zero on success.
@@ -1135,13 +1167,32 @@ cert_as_inherit(const struct cert *cert)
 	return cert->ases[0].type == CERT_AS_INHERIT;
 }
 
-static int
+int
 cert_has_one_as(const struct cert *cert)
 {
 	if (cert->num_ases != 1)
 		return 0;
 
 	return cert->ases[0].type == CERT_AS_ID;
+}
+
+int
+cert_inherits(const struct cert *cert)
+{
+	/* Need one type of resources */
+	if (cert->num_ips == 0 && cert->num_ases == 0)
+		return 0;
+	if (cert->num_ips > 0 && !cert_all_ips_inherit(cert))
+		return 0;
+	if (cert->num_ases > 0 && !cert_as_inherit(cert))
+		return 0;
+	return 1;
+}
+
+int
+cert_any_inherits(const struct cert *cert)
+{
+	return cert_any_ip_inherits(cert) || cert_as_inherit(cert);
 }
 
 /*
@@ -1432,7 +1483,7 @@ cert_parse_extensions(const char *fn, struct cert *cert)
 	}
 
 	if (cert->purpose == CERT_PURPOSE_TA) {
-		if (x509_any_inherits(cert->x509)) {
+		if (cert_any_inherits(cert)) {
 			warnx("%s: RFC 8630, 2.3: Trust Anchor INRs "
 			    "must not inherit", fn);
 			goto out;
@@ -1956,19 +2007,15 @@ void
 auth_tree_free(struct auth_tree *auths)
 {
 	struct auth	*auth, *tauth;
-	int error;
 
-	if ((error = pthread_rwlock_wrlock(&cert_lk)) != 0)
-		errx(1, "pthread_rwlock_wrlock: %s", strerror(error));
+	rw_enter_write(&cert_lk);
 	RB_FOREACH_SAFE(auth, auth_tree, auths, tauth) {
 		RB_REMOVE(auth_tree, auths, auth);
 		cert_free(auth->cert);
 		free(auth);
 	}
-	if ((error = pthread_rwlock_unlock(&cert_lk)) != 0)
-		errx(1, "pthread_rwlock_unlock: %s", strerror(error));
-	if ((error = pthread_rwlock_destroy(&cert_lk)) != 0)
-		errx(1, "pthread_rwlock_destroy: %s", strerror(error));
+	rw_leave(&cert_lk);
+	rw_destroy(&cert_lk);
 }
 
 struct auth *
@@ -1976,16 +2023,13 @@ auth_find(struct auth_tree *auths, int id)
 {
 	struct auth a, *f;
 	struct cert c;
-	int error;
 
 	c.certid = id;
 	a.cert = &c;
 
-	if ((error = pthread_rwlock_rdlock(&cert_lk)) != 0)
-		errx(1, "pthread_rwlock_rdlock: %s", strerror(error));
+	rw_enter_read(&cert_lk);
 	f = RB_FIND(auth_tree, auths, &a);
-	if ((error = pthread_rwlock_unlock(&cert_lk)) != 0)
-		errx(1, "pthread_rwlock_unlock: %s", strerror(error));
+	rw_leave(&cert_lk);
 	return f;
 }
 
@@ -1994,7 +2038,6 @@ auth_insert(const char *fn, struct auth_tree *auths, struct cert *cert,
     struct auth *issuer, struct crl *crl)
 {
 	struct auth *na;
-	int error;
 
 	cert->expires = x509_find_expires(cert->notafter, issuer, crl);
 
@@ -2002,8 +2045,7 @@ auth_insert(const char *fn, struct auth_tree *auths, struct cert *cert,
 	if (na == NULL)
 		err(1, NULL);
 
-	if ((error = pthread_rwlock_wrlock(&cert_lk)) != 0)
-		errx(1, "pthread_rwlock_wrlock: %s", strerror(error));
+	rw_enter_write(&cert_lk);
 	if (issuer == NULL) {
 		cert->certid = cert->talid;
 	} else {
@@ -2023,19 +2065,17 @@ auth_insert(const char *fn, struct auth_tree *auths, struct cert *cert,
 
 	na->issuer = issuer;
 	na->cert = cert;
-	na->any_inherits = x509_any_inherits(cert->x509);
+	na->any_inherits = cert_any_inherits(cert);
 
 	if (RB_INSERT(auth_tree, auths, na) != NULL)
 		errx(1, "auth tree corrupted");
 
-	if ((error = pthread_rwlock_unlock(&cert_lk)) != 0)
-		errx(1, "pthread_rwlock_unlock: %s", strerror(error));
+	rw_leave(&cert_lk);
 
 	return na;
 
  fail:
-	if ((error = pthread_rwlock_unlock(&cert_lk)) != 0)
-		errx(1, "pthread_rwlock_unlock: %s", strerror(error));
+	rw_leave(&cert_lk);
 	free(na);
 	return NULL;
 }

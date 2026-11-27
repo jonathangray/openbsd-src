@@ -1,4 +1,4 @@
-/* $OpenBSD: tmux.h,v 1.1474 2026/10/29 12:59:16 nicm Exp $ */
+/* $OpenBSD: tmux.h,v 1.1506 2026/11/26 15:59:01 nicm Exp $ */
 
 /*
  * Copyright (c) 2007 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -106,6 +106,9 @@ struct winlink;
 /* Minimum and maximum window size. */
 #define WINDOW_MINIMUM PANE_MINIMUM
 #define WINDOW_MAXIMUM 10000
+
+/* Maximum length of a hyperlink URI. */
+#define MAX_HYPERLINK_URI 4096
 
 /* Automatic name refresh interval, in microseconds. Must be < 1 second. */
 #define NAME_INTERVAL 500000
@@ -457,6 +460,7 @@ enum {
 	KEYC_REPORT_COLOURS,
 	KEYC_REPORT_PALETTE,
 	KEYC_REPORT_WINSZ,
+	KEYC_REPORT_PROGRAM_STATUS,
 
 	/* Mouse state. */
 	KEYC_MOUSE, /* unclassified mouse event */
@@ -526,6 +530,7 @@ enum tty_code_code {
 	TTYC_ENESC,
 	TTYC_ENFCS,
 	TTYC_ENMG,
+	TTYC_ESGR,
 	TTYC_FSL,
 	TTYC_HLS,
 	TTYC_HOME,
@@ -681,6 +686,7 @@ enum tty_code_code {
 	TTYC_OL,
 	TTYC_OP,
 	TTYC_RECT,
+	TTYC_REP,
 	TTYC_REV,
 	TTYC_RGB,
 	TTYC_RI,
@@ -842,11 +848,22 @@ struct colour_palette {
 
 /* All underscore attributes. */
 #define GRID_ATTR_ALL_UNDERSCORE \
-	(GRID_ATTR_UNDERSCORE|	 \
+	(GRID_ATTR_UNDERSCORE| \
 	 GRID_ATTR_UNDERSCORE_2| \
 	 GRID_ATTR_UNDERSCORE_3| \
 	 GRID_ATTR_UNDERSCORE_4| \
 	 GRID_ATTR_UNDERSCORE_5)
+
+/* Grid attributes with separate resets. */
+#define GRID_ATTR_SEPARATE_RESET \
+	(GRID_ATTR_BRIGHT| \
+	 GRID_ATTR_DIM| \
+	 GRID_ATTR_ALL_UNDERSCORE| \
+	 GRID_ATTR_BLINK| \
+	 GRID_ATTR_REVERSE| \
+	 GRID_ATTR_HIDDEN| \
+	 GRID_ATTR_ITALICS| \
+	 GRID_ATTR_STRIKETHROUGH)
 
 /* Grid flags. */
 #define GRID_FLAG_FG256 0x1
@@ -868,14 +885,16 @@ struct colour_palette {
 #define GRID_LINE_START_OUTPUT 0x40
 #define GRID_LINE_END_OUTPUT 0x80
 #define GRID_LINE_HYPERLINK 0x100
+#define GRID_LINE_END_OUTPUT_STATUS 0x200
 
 /* All OSC 133 flags. */
-#define GRID_LINE_OSC133_FLAGS \
-	(GRID_LINE_START_PROMPT| \
+#define GRID_LINE_OSC133_FLAGS	  \
+	(GRID_LINE_START_PROMPT|  \
 	 GRID_LINE_SECOND_PROMPT| \
 	 GRID_LINE_START_COMMAND| \
-	 GRID_LINE_START_OUTPUT| \
-	 GRID_LINE_END_OUTPUT)
+	 GRID_LINE_START_OUTPUT|  \
+	 GRID_LINE_END_OUTPUT|    \
+	 GRID_LINE_END_OUTPUT_STATUS)
 
 /* Grid string flags. */
 #define GRID_STRING_WITH_SEQUENCES 0x1
@@ -961,6 +980,7 @@ struct grid_line {
 	u_short			 cellused;
 	u_short			 cellsize;
 	u_int			 extdsize;
+	u_int			 extdalloc;
 
 	u_int			 time;
 	struct osc133_data	 osc133_data;
@@ -982,6 +1002,7 @@ struct grid {
 	u_int			 scroll_added;
 	u_int			 scroll_collected;
 	u_int			 scroll_generation;
+	u_int			 resize_generation;
 
 	struct grid_line	*linedata;
 };
@@ -1098,6 +1119,13 @@ struct progress_bar {
 	int			progress;
 };
 
+/* Pending scroll type. */
+enum screen_scroll_type {
+	SCREEN_SCROLL_UP,
+	SCREEN_SCROLL_DL,
+	SCREEN_SCROLL_IL
+};
+
 /* Virtual screen. */
 struct screen_sel;
 struct screen_titles;
@@ -1108,7 +1136,6 @@ struct screen {
 	u_int				 ntitles;
 
 	struct grid			*grid;	  /* grid data */
-
 	u_int				 cx;	  /* cursor x */
 	u_int				 cy;	  /* cursor y */
 
@@ -1133,6 +1160,16 @@ struct screen {
 	struct screen_sel		*sel;
 
 	struct screen_write_cline	*write_list;
+	u_int				 write_start;
+	u_int				 write_end;
+
+	u_int				 write_rupper;
+	u_int				 write_rlower;
+	u_int				 write_bg;
+
+	enum screen_scroll_type		 scroll_type;
+	u_int				 scroll_lines;
+	u_int				 scroll_y;
 
 	struct hyperlinks		*hyperlinks;
 	struct progress_bar		 progress_bar;
@@ -1150,13 +1187,12 @@ struct screen_write_ctx {
 #define SCREEN_WRITE_OBSCURED 0x2
 #define SCREEN_WRITE_CHECKED_IF_OBSCURED 0x4
 #define SCREEN_WRITE_INPUT 0x8
+#define SCREEN_WRITE_PENDING 0x10
 
 	screen_write_init_ctx_cb	 init_ctx_cb;
 	void				*arg;
 
 	struct screen_write_citem	*item;
-	u_int				 scrolled;
-	u_int				 bg;
 };
 
 /* Box border lines option. */
@@ -1188,6 +1224,10 @@ enum pane_lines {
 #define PANE_BORDER_COLOUR 1
 #define PANE_BORDER_ARROWS 2
 #define PANE_BORDER_BOTH 3
+
+#define PANE_BORDER_TYPE_JOINED 0
+#define PANE_BORDER_TYPE_SEPARATE 1
+#define PANE_BORDER_TYPE_SEPARATE_ACTIVE 2
 
 /* Mode returned by window_pane_mode function. */
 #define WINDOW_PANE_NO_MODE 0
@@ -1371,13 +1411,8 @@ struct window_pane {
 #define PANE_CAPTUREALLKEYS 0x100000
 #define PANE_FLOATOVERZOOM 0x200000
 #define PANE_CLOSEONCANCEL 0x400000
-
-	bitstr_t	*sync_dirty;
-	u_int		 sync_dirty_size;
-	u_int		 sync_scrolled;
-	u_int		 sync_rupper;
-	u_int		 sync_rlower;
-	u_int		 sync_bg;
+#define PANE_UTMP 0x800000
+#define PANE_SYNCSEEN 0x1000000
 
 	u_int		 sb_slider_y;
 	u_int		 sb_slider_h;
@@ -1414,8 +1449,13 @@ struct window_pane {
 	struct window_pane_resizes resize_queue;
 	struct event	 resize_timer;
 	struct event	 sync_timer;
+	struct event	 write_timer;
 
 	struct input_ctx *ictx;
+
+	char		*program_state;
+	char		*program_name;
+	char		*program_message;
 
 	struct grid_cell cached_gc;
 	struct grid_cell cached_active_gc;
@@ -1434,6 +1474,7 @@ struct window_pane {
 	struct screen	 base;
 
 	struct screen	 status_screen;
+	u_int		 status_dim;
 	u_int		 status_generation;
 
 	TAILQ_HEAD(, window_mode_entry) modes;
@@ -1447,8 +1488,10 @@ struct window_pane {
 
 	int		 border_gc_set;
 	struct grid_cell border_gc;
+	u_int		 border_dim;
 	int		 active_border_gc_set;
 	struct grid_cell active_border_gc;
+	u_int		 active_border_dim;
 
 	int		 control_bg;
 	int		 control_fg;
@@ -1775,15 +1818,27 @@ struct key_event {
 	size_t			 len;
 };
 
+/* Two cached RGB expansions per hash bucket. */
+struct tty_term_rgb {
+	u_int		 colour[2];
+	char		 string[2][64];
+	u_int		 next;
+};
+
 /* Terminal definition. */
 struct tty_term {
-	char		*name;
-	struct tty	*tty;
-	int		 applied_features;
+	char			*name;
+	struct tty		*tty;
+	int			 applied_features;
+	enum tty_code_code	 italics;
+	u_int			 separate_reset;
 
-	char		 acs[UCHAR_MAX + 1][2];
-
-	struct tty_code	*codes;
+	char			 acs[UCHAR_MAX + 1][2];
+	struct tty_code		*codes;
+	char			*setaf[256];
+	char			*setab[256];
+	struct tty_term_rgb	 setrgbf[32];
+	struct tty_term_rgb	 setrgbb[32];
 
 #define TERM_256COLOURS 0x1
 #define TERM_NOAM 0x2
@@ -1795,9 +1850,12 @@ struct tty_term {
 #define TERM_INVALIDMS 0x80
 #define TERM_NOREPLACE 0x100
 #define TERM_KITTYGRAPHICS 0x200
-	int		 flags;
+#define TERM_DIRECTCUP 0x400
+#define TERM_DIRECTRGB 0x800
+#define TERM_PROGRAMSTATUS 0x1000
+	int			 flags;
 
-	LIST_ENTRY(tty_term) entry;
+	LIST_ENTRY(tty_term)	 entry;
 };
 LIST_HEAD(tty_terms, tty_term);
 
@@ -1817,6 +1875,7 @@ struct tty {
 	struct client	*client;
 	struct event	 start_timer;
 	struct event	 clipboard_timer;
+	char		*program_status_last;
 	time_t		 last_requests;
 
 	u_int		 sx;
@@ -1879,8 +1938,16 @@ struct tty {
 #define TTY_HAVEKITTYGRAPHICS 0x20000
 #define TTY_WINSZPIXELS 0x40000
 #define TTY_WINSZAPPLY 0x80000
-#define TTY_ALL_REQUEST_FLAGS \
-	(TTY_HAVEDA|TTY_HAVEDA2|TTY_HAVEXDA|TTY_HAVESYNC|TTY_HAVEKITTYGRAPHICS)
+#define TTY_GRACE 0x100000
+#define TTY_NOBACKOFF 0x200000
+#define TTY_HAVEPROGRAMSTATUS 0x400000
+#define TTY_ALL_REQUEST_FLAGS	\
+	(TTY_HAVEDA|		\
+	 TTY_HAVEDA2|		\
+	 TTY_HAVEXDA|		\
+	 TTY_HAVESYNC|		\
+	 TTY_HAVEKITTYGRAPHICS|	\
+	 TTY_HAVEPROGRAMSTATUS)
 	int		 flags;
 
 	struct tty_term	*term;
@@ -2178,6 +2245,7 @@ struct client_file {
 	int				 fd;
 	int				 error;
 	int				 closed;
+	int				 done;
 
 	client_file_cb			 cb;
 	void				*data;
@@ -2916,6 +2984,7 @@ const struct options_table_entry *options_search(const char *);
 char		*options_match(const char *, char **, int *);
 struct options_entry *options_match_get(struct options *, const char *,
 		     char **, int, int *);
+const char	*options_entry_string(struct options_entry *);
 const char	*options_get_string(struct options *, const char *);
 long long	 options_get_number(struct options *, const char *);
 struct cmd_list *options_get_command(struct options *, const char *);
@@ -3003,6 +3072,8 @@ void	tty_region_off(struct tty *);
 void	tty_margin_off(struct tty *);
 void	tty_cursor(struct tty *, u_int, u_int);
 int	tty_fake_bce(const struct tty *, const struct grid_cell *, u_int);
+void	tty_clear_line(struct tty *, const struct grid_cell *, u_int, u_int,
+	    u_int, u_int, int);
 void	tty_repeat_space(struct tty *, u_int);
 void	tty_clipboard_query(struct tty *);
 void	tty_putcode(struct tty *, enum tty_code_code);
@@ -3029,6 +3100,7 @@ void	tty_stop_tty(struct tty *);
 void	tty_set_title(struct tty *, const char *);
 void	tty_set_path(struct tty *, const char *);
 void	tty_set_progress_bar(struct tty *, struct progress_bar *);
+void	tty_set_program_status(struct tty *, const struct window_pane *);
 void	tty_default_attributes(struct tty *, u_int,
 	    const struct tty_style_ctx *);
 void	tty_update_mode(struct tty *, int, struct screen *);
@@ -3396,6 +3468,8 @@ struct client *server_client_create(int);
 int	 server_client_open(struct client *, char **);
 void	 server_client_unref(struct client *);
 void	 server_client_set_session(struct client *, struct session *);
+void	 server_client_set_program_status(struct client *);
+void	 server_client_program_status_changed(struct window_pane *);
 void	 server_client_lost(struct client *);
 void	 server_client_suspend(struct client *);
 void	 server_client_detach(struct client *, enum msgtype);
@@ -3472,6 +3546,7 @@ void	 prompt_set_options(struct prompt_create_data *, struct session *);
 struct prompt *prompt_create(const struct prompt_create_data *);
 void	 prompt_free(struct prompt *);
 void	 prompt_incremental_start(struct prompt *);
+void	 prompt_set_cursor(struct prompt *, struct screen *);
 void	 prompt_draw(struct prompt *, struct prompt_draw_data *);
 enum prompt_key_result prompt_key(struct prompt *, key_code, int *);
 enum prompt_key_result prompt_mouse(struct prompt *, u_int, u_int, u_int,
@@ -3504,7 +3579,7 @@ void	 recalculate_sizes_now(int);
 struct input_ctx *input_init(struct window_pane *, struct colour_palette *);
 void	 input_free(struct input_ctx *);
 void	 input_reset(struct input_ctx *, int);
-struct evbuffer *input_pending(struct input_ctx *);
+const char *input_pending(struct input_ctx *, size_t *);
 void	 input_parse_pane(struct window_pane *);
 void	 input_parse_buffer(struct window_pane *, const u_char *, size_t);
 void	 input_parse_screen(struct input_ctx *, struct screen *,
@@ -3567,6 +3642,7 @@ const char *grid_line_flags_string(int);
 const char *grid_cell_flags_string(int);
 const char *grid_cell_attr_string(int);
 time_t	 grid_line_time(const struct grid_line *);
+void	 grid_compact_lines(struct grid *, u_int, u_int);
 void	 grid_collect_history(struct grid *, int);
 void	 grid_remove_history(struct grid *, u_int );
 void	 grid_scroll_history(struct grid *, u_int);
@@ -3576,8 +3652,8 @@ const struct grid_line *grid_peek_line(struct grid *, u_int);
 void	 grid_get_cell(struct grid *, u_int, u_int, struct grid_cell *);
 void	 grid_set_cell(struct grid *, u_int, u_int, const struct grid_cell *);
 void	 grid_set_padding(struct grid *, u_int, u_int, int);
-void	 grid_set_cells(struct grid *, u_int, u_int, const struct grid_cell *,
-	     const char *, size_t);
+int	 grid_set_cells(struct grid *, u_int *, u_int, const struct grid_cell *,
+	     const char *, u_int *, int);
 struct grid_line *grid_get_line(struct grid *, u_int);
 void	 grid_adjust_lines(struct grid *, u_int);
 void	 grid_clear(struct grid *, u_int, u_int, u_int, u_int, u_int);
@@ -3623,8 +3699,8 @@ void	 grid_view_get_cell(struct grid *, u_int, u_int, struct grid_cell *);
 void	 grid_view_set_cell(struct grid *, u_int, u_int,
 	     const struct grid_cell *);
 void	 grid_view_set_padding(struct grid *, u_int, u_int, int);
-void	 grid_view_set_cells(struct grid *, u_int, u_int,
-	     const struct grid_cell *, const char *, size_t);
+int	 grid_view_set_cells(struct grid *, u_int *, u_int,
+	     const struct grid_cell *, const char *, u_int *, int);
 void	 grid_view_clear_history(struct grid *, u_int);
 void	 grid_view_clear(struct grid *, u_int, u_int, u_int, u_int, u_int);
 void	 grid_view_scroll_region_up(struct grid *, u_int, u_int, u_int);
@@ -3679,7 +3755,8 @@ void	 screen_write_mode_clear(struct screen_write_ctx *, int);
 void	 screen_write_start_sync(struct window_pane *);
 void	 screen_write_stop_sync(struct window_pane *);
 void	 screen_write_end_sync(struct screen_write_ctx *);
-void	 screen_write_sync_clear_dirty(struct window_pane *);
+void	 screen_write_clear_pending(struct window_pane *);
+void	 screen_write_flush_batch(struct window_pane *);
 void	 screen_write_cursorup(struct screen_write_ctx *, u_int);
 void	 screen_write_cursordown(struct screen_write_ctx *, u_int);
 void	 screen_write_cursorright(struct screen_write_ctx *, u_int);
@@ -3708,6 +3785,8 @@ void	 screen_write_fullredraw(struct screen_write_ctx *);
 void	 screen_write_collect_end(struct screen_write_ctx *);
 void	 screen_write_collect_add(struct screen_write_ctx *,
 	     const struct grid_cell *);
+size_t	 screen_write_collect_multiple(struct screen_write_ctx *,
+	     const struct grid_cell *, const u_char *, size_t);
 void	 screen_write_cell(struct screen_write_ctx *, const struct grid_cell *);
 void	 screen_write_setselection(struct screen_write_ctx *, const char *,
 	     u_char *, u_int);
@@ -3740,6 +3819,7 @@ void	 screen_free(struct screen *);
 void	 screen_reset_tabs(struct screen *);
 void	 screen_reset_hyperlinks(struct screen *);
 void	 screen_set_default_cursor(struct screen *, struct options *);
+void	 screen_set_copy_cursor(struct screen *, struct options *);
 void	 screen_set_cursor_style(u_int, enum screen_cursor_style *, int *);
 void	 screen_set_cursor_colour(struct screen *, int);
 int	 screen_set_title(struct screen *, const char *, int);
@@ -3849,6 +3929,9 @@ void		 window_pane_set_prompt(struct window_pane *, struct client *,
 		     status_prompt_input_cb, prompt_free_cb, void *, int,
 		     enum prompt_type);
 void		 window_pane_clear_prompt(struct window_pane *);
+void		 window_pane_set_program_status(struct window_pane *, char *,
+		     char *, char *);
+void		 window_pane_clear_program_status(struct window_pane *, int);
 int		 window_pane_has_prompt(struct window_pane *);
 void		 window_pane_update_prompt(struct window_pane *, const char *,
 		     const char *);
@@ -3902,6 +3985,7 @@ void		 window_pane_send_theme_update(struct window_pane *);
 enum pane_lines	 window_pane_get_pane_lines(struct window_pane *);
 enum pane_lines	 window_get_pane_lines(struct window *);
 int		 window_get_pane_status(struct window *);
+int		 window_border_type_is_separate(struct window *);
 int		 window_pane_get_pane_status(struct window_pane *);
 struct style_range *window_pane_status_get_range(struct window_pane *, u_int,
 		     u_int);
@@ -3918,7 +4002,7 @@ void		 window_get_fill_cell(struct window *, int, struct grid_cell *);
 void		 window_pane_get_border_cell(struct window_pane *, int,
 		     struct grid_cell *);
 void		 window_pane_get_border_style(struct window_pane *,
-		     struct client *, struct grid_cell *);
+		     struct client *, struct grid_cell *, u_int *);
 int		 window_make_pane_status(struct window_pane *, struct client *,
 		     u_int, struct redraw_span *);
 
@@ -3944,6 +4028,9 @@ int		 layout_cell_is_tiled(struct layout_cell *);
 int		 layout_cell_has_tiled_child(struct layout_cell *);
 int		 layout_add_horizontal_border(struct layout_cell *,
 		     struct layout_cell *, int);
+struct layout_cell *layout_fit(struct window *, int *);
+void		 layout_apply_borders(struct window *, struct layout_cell *,
+		    struct layout_cell *, int *, int *, u_int *, u_int *);
 void		 layout_fix_offsets(struct window *);
 int		 layout_fix_panes(struct window *, struct window_pane *);
 void		 layout_resize_adjust(struct window *, struct layout_cell *,
@@ -3966,8 +4053,8 @@ void		 layout_assign_pane(struct layout_cell *, struct window_pane *,
 		     int);
 int		 layout_split_check_space(struct window_pane *,
 		     struct layout_cell *, enum layout_type);
-void		 layout_split_sizes(struct layout_cell *, int, int,
-		     enum layout_type, u_int *, u_int *, u_int *);
+void		 layout_split_sizes(struct window *, struct layout_cell *, int,
+		     int, enum layout_type, u_int *, u_int *, u_int *);
 struct layout_cell *layout_replace_with_node(struct window *,
 		     struct layout_cell *, enum layout_type);
 struct layout_cell *layout_split_pane(struct window_pane *, enum layout_type,
@@ -4187,11 +4274,13 @@ void		 session_theme_changed(struct session *);
 void		 session_update_history(struct session *);
 
 /* utf8.c */
-enum utf8_state	 utf8_towc (const struct utf8_data *, wchar_t *);
-enum utf8_state	 utf8_fromwc(wchar_t wc, struct utf8_data *);
+enum utf8_state	 utf8_towc(const struct utf8_data *, int *);
+enum utf8_state	 utf8_fromwc(int wc, struct utf8_data *);
 int		 utf8_has_whitespace(const struct utf8_data *);
 void		 utf8_update_width_cache(void);
 utf8_char	 utf8_build_one(u_char);
+int		 utf8_is_one(utf8_char, u_char);
+int		 utf8_get_one(utf8_char);
 enum utf8_state	 utf8_from_data(const struct utf8_data *, utf8_char *);
 void		 utf8_to_data(utf8_char, struct utf8_data *);
 void		 utf8_set(struct utf8_data *, u_char);
@@ -4232,7 +4321,11 @@ int	log_get_level(void);
 void	log_open(const char *);
 void	log_toggle(const char *);
 void	log_close(void);
-void printflike(1, 2) log_debug(const char *, ...);
+void printflike(1, 2) log_dodebug(const char *, ...);
+#define log_debug(...) do { \
+	if (log_get_level() > 0) \
+		log_dodebug(__VA_ARGS__); \
+} while (0)
 __dead void printflike(1, 2) fatal(const char *, ...);
 __dead void printflike(1, 2) fatalx(const char *, ...);
 

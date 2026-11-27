@@ -1,4 +1,4 @@
-/* $OpenBSD: cmd-list-buffers.c,v 1.42 2026/10/09 13:12:14 nicm Exp $ */
+/* $OpenBSD: cmd-list-buffers.c,v 1.44 2026/11/21 12:52:38 nicm Exp $ */
 
 /*
  * Copyright (c) 2007 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -38,7 +38,7 @@ const struct cmd_entry cmd_list_buffers_entry = {
 	.alias = "lsb",
 
 	.args = { "F:f:O:r", 0, 0, NULL },
-	.usage = "[-F format] [-f filter] [-O order]",
+	.usage = "[-r] [-F format] [-f filter] [-O order]",
 
 	.flags = CMD_AFTERHOOK,
 	.exec = cmd_list_buffers_exec
@@ -86,6 +86,7 @@ cmd_list_buffers_exec(struct cmd *self, struct cmdq_item *item)
 
 		format_free(ft);
 	}
+	free(l);
 
 	return (CMD_RETURN_NORMAL);
 }

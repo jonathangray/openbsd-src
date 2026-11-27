@@ -1,4 +1,4 @@
-/* $OpenBSD: if_pppoe.c,v 1.93 2026/11/08 08:42:55 miod Exp $ */
+/* $OpenBSD: if_pppoe.c,v 1.96 2026/11/26 21:34:18 bket Exp $ */
 /* $NetBSD: if_pppoe.c,v 1.51 2003/11/28 08:56:48 keihan Exp $ */
 
 /*
@@ -172,7 +172,8 @@ static int pppoe_send_padt(unsigned int, u_int, const u_int8_t *, u_int8_t);
 static int pppoe_output(struct pppoe_softc *, struct mbuf *);
 
 /* internal helper functions */
-static struct pppoe_softc *pppoe_find_softc_by_session(u_int, u_int);
+static struct pppoe_softc *pppoe_find_softc_by_session(u_int, u_int,
+    const u_int8_t *);
 static struct pppoe_softc *pppoe_find_softc_by_hunique(u_int8_t *, size_t, u_int);
 static struct mbuf	  *pppoe_get_mbuf(size_t len);
 
@@ -323,7 +324,7 @@ pppoe_clone_destroy(struct ifnet *ifp)
  * be 1.
  */
 static struct pppoe_softc *
-pppoe_find_softc_by_session(u_int session, u_int ifidx)
+pppoe_find_softc_by_session(u_int session, u_int ifidx, const u_int8_t *source)
 {
 	struct pppoe_softc *sc;
 
@@ -333,7 +334,8 @@ pppoe_find_softc_by_session(u_int session, u_int ifidx)
 	LIST_FOREACH(sc, &pppoe_softc_list, sc_list) {
 		if (sc->sc_state == PPPOE_STATE_SESSION
 		    && sc->sc_session == session
-		    && sc->sc_eth_ifidx == ifidx) {
+		    && sc->sc_eth_ifidx == ifidx
+		    && ETHER_IS_EQ(&sc->sc_dest, source)) {
 			return (sc);
 		}
 	}
@@ -341,7 +343,7 @@ pppoe_find_softc_by_session(u_int session, u_int ifidx)
 }
 
 static struct pppoe_softc *
-pppoe_smr_find_by_session(u_int session, u_int ifidx)
+pppoe_smr_find_by_session(u_int session, u_int ifidx, const u_int8_t *source)
 {
 	struct pppoe_softc *sc;
 
@@ -351,7 +353,8 @@ pppoe_smr_find_by_session(u_int session, u_int ifidx)
 	smr_read_enter();
 	SMR_LIST_FOREACH(sc, &pppoe_sessions, sc_session_entry) {
 		if (sc->sc_session == session &&
-		    sc->sc_eth_ifidx == ifidx) {
+		    sc->sc_eth_ifidx == ifidx &&
+		    ETHER_IS_EQ(&sc->sc_dest, source)) {
 			/* XXX if_ref() */
 			refcnt_take(&sc->sc_sppp.pp_if.if_refcnt);
 			break;
@@ -542,9 +545,13 @@ pppoe_dispatch_disc_pkt(struct mbuf *m)
 			break;
 		case PPPOE_TAG_MAX_PAYLOAD:
 			if (!max_payloadtag) {
+				if (len != sizeof(max_payload)) {
+					err_msg = "TAG MAX_PAYLOAD ERROR";
+					break;
+				}
 				n = m_pulldown(m, off, len,
 				    &noff);
-				if (n == NULL || len != sizeof(max_payload)) {
+				if (n == NULL) {
 					err_msg = "TAG MAX_PAYLOAD ERROR";
 					m = NULL;
 					break;
@@ -763,7 +770,8 @@ pppoe_vinput(struct ifnet *ifp0, struct mbuf *m, struct netstack *ns)
 	if (ph->code != 0)
 		return (m);
 
-	sc = pppoe_smr_find_by_session(ntohs(ph->session), ifp0->if_index);
+	sc = pppoe_smr_find_by_session(ntohs(ph->session), ifp0->if_index,
+	    eh->ether_shost);
 	if (sc == NULL) {
 		/* no session, don't waste any more time */
 		m_freem(m);
@@ -865,7 +873,7 @@ pppoe_data_input(struct mbuf *m)
 		goto drop;
 
 	session = ntohs(ph->session);
-	sc = pppoe_find_softc_by_session(session, m->m_pkthdr.ph_ifidx);
+	sc = pppoe_find_softc_by_session(session, m->m_pkthdr.ph_ifidx, shost);
 	if (sc == NULL) {
 		/*
 		 * The peer may still hold a session from before a crash and
@@ -1595,7 +1603,7 @@ int
 pppoe_enqueue(struct ifnet *ifp, struct mbuf *m)
 {
 	struct pppoe_softc *sc;
-	int error;
+	int error, len;
 
 	if (!ifq_is_priq(&ifp->if_snd))
 		return (if_enqueue_ifq(ifp, m));
@@ -1606,9 +1614,12 @@ pppoe_enqueue(struct ifnet *ifp, struct mbuf *m)
 		return (ENETDOWN);
 	}
 
+	len = m->m_pkthdr.len;
 	error = pppoe_transmit(sc, m);
 	if (error != 0)
 		counters_inc(ifp->if_counters, ifc_oerrors);
+	else
+		counters_pkt(ifp->if_counters, ifc_opackets, ifc_obytes, len);
 
 	return (error);
 }

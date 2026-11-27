@@ -1,4 +1,4 @@
-/*	$OpenBSD: http.c,v 1.111 2026/11/03 08:34:28 claudio Exp $ */
+/*	$OpenBSD: http.c,v 1.114 2026/11/26 09:01:52 tb Exp $ */
 /*
  * Copyright (c) 2020 Nils Fisher <nils_fisher@hotmail.com>
  * Copyright (c) 2020 Claudio Jeker <claudio@openbsd.org>
@@ -397,8 +397,7 @@ recode_credentials(const char *userinfo)
 	ui = url_decode(userinfo);
 
 	ulen = strlen(ui);
-	if (base64_encode(ui, ulen, &creds) == -1)
-		errx(1, "error in base64 encoding");
+	base64_encode(ui, ulen, &creds);
 	free(ui);
 	return creds;
 }
@@ -1488,6 +1487,7 @@ http_parse_header(struct http_connection *conn, char *buf)
 			free(redirurl);
 			return -1;
 		}
+		free(conn->redir_uri);
 		conn->redir_uri = redirurl;
 	} else if (strncasecmp(cp, TRANSFER_ENCODING,
 	    sizeof(TRANSFER_ENCODING) - 1) == 0) {
@@ -2024,7 +2024,8 @@ data_inflate_write(struct http_connection *conn)
 
 	conn->totalsz += s;
 	if (conn->totalsz > MAX_CONTENTLEN) {
-		warn("%s: too much decompressed data offered", conn_info(conn));
+		warnx("%s: too much decompressed data offered",
+		    conn_info(conn));
 		return http_failed(conn);
 	}
 

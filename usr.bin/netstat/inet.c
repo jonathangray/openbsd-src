@@ -1,4 +1,4 @@
-/*	$OpenBSD: inet.c,v 1.187 2026/02/05 03:26:00 dlg Exp $	*/
+/*	$OpenBSD: inet.c,v 1.189 2026/11/25 21:01:18 bluhm Exp $	*/
 /*	$NetBSD: inet.c,v 1.14 1995/10/03 21:42:37 thorpej Exp $	*/
 
 /*
@@ -439,6 +439,7 @@ tcp_stats(char *name)
 	p1(tcps_rcvshort, "\t\t%u discarded because packet too short\n");
 	p1(tcps_rcvnosec, "\t\t%u discarded for missing IPsec protection\n");
 	p1(tcps_rcvmemdrop, "\t\t%u discarded due to memory shortage\n");
+	p1(tcps_rcvreassfull, "\t\t%u discarded with full reassembly queue\n");
 	p(tcps_inswcsum, "\t\t%u packet%s software-checksummed\n");
 	p(tcps_rcvbadsig, "\t\t%u bad/missing md5 checksum%s\n");
 	p(tcps_rcvgoodsig, "\t\t%llu good md5 checksum%s\n");
@@ -603,9 +604,13 @@ ip_stats(char *name)
 	p1(ips_badoptions, "\t%lu with bad options\n");
 	p1(ips_badvers, "\t%lu with incorrect version number\n");
 	p(ips_fragments, "\t%lu fragment%s received\n");
-	p(ips_fragdropped, "\t%lu fragment%s dropped (duplicates or out of space)\n");
+	p(ips_fragdropped, "\t%lu fragment%s dropped (duplicates or ECN)\n");
 	p(ips_badfrags, "\t%lu malformed fragment%s dropped\n");
-	p(ips_fragtimeout, "\t%lu fragment%s dropped after timeout\n");
+	p(ips_fragoverflow, "\t%lu fragment%s dropped due to queue limit\n");
+	p(ips_fragnomem, "\t%lu fragment%s dropped due to memory shortage\n");
+	p(ips_fragtimeout, "\t%lu fragmented packet%s dropped after timeout\n");
+	p(ips_fragfail,
+	    "\t%lu fragmented packet%s dropped before reassembly\n");
 	p(ips_reassembled, "\t%lu packet%s reassembled ok\n");
 	p(ips_delivered, "\t%lu packet%s for this host\n");
 	p(ips_noproto, "\t%lu packet%s for unknown/unsupported protocol\n");
@@ -619,7 +624,6 @@ ip_stats(char *name)
 	p(ips_fragmented, "\t%lu output datagram%s fragmented\n");
 	p(ips_ofragments, "\t%lu fragment%s created\n");
 	p(ips_cantfrag, "\t%lu datagram%s that can't be fragmented\n");
-	p1(ips_rcvmemdrop, "\t%lu fragment floods\n");
 	p(ips_toolong, "\t%lu packet%s with ip length > max ip packet size\n");
 	p(ips_nogif, "\t%lu tunneling packet%s that can't find gif\n");
 	p(ips_badaddr, "\t%lu datagram%s with bad address in header\n");

@@ -1,4 +1,4 @@
-/* $OpenBSD: cmd-list-panes.c,v 1.42 2026/10/09 13:12:14 nicm Exp $ */
+/* $OpenBSD: cmd-list-panes.c,v 1.44 2026/11/21 12:52:38 nicm Exp $ */
 
 /*
  * Copyright (c) 2009 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -40,7 +40,7 @@ const struct cmd_entry cmd_list_panes_entry = {
 	.alias = "lsp",
 
 	.args = { "aF:f:O:rst:", 0, 0, NULL },
-	.usage = "[-asr] [-F format] [-f filter] [-O order]"
+	.usage = "[-asr] [-F format] [-f filter] [-O order] "
 		 CMD_TARGET_WINDOW_USAGE,
 
 	.target = { 't', CMD_FIND_WINDOW, 0 },
@@ -165,4 +165,5 @@ cmd_list_panes_window(struct cmd *self, struct session *s, struct winlink *wl,
 
 		format_free(ft);
 	}
+	free(l);
 }

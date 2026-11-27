@@ -1,4 +1,4 @@
-/*	$OpenBSD: server_http.c,v 1.173 2026/10/18 23:20:15 dgl Exp $	*/
+/*	$OpenBSD: server_http.c,v 1.177 2026/11/26 08:32:40 armani Exp $	*/
 
 /*
  * Copyright (c) 2020 Matthias Pressfreund <mpfr@fn.de>
@@ -63,6 +63,10 @@ ssize_t		 server_create_builtin(struct server_config *, char **,
 char		*server_create_errdoc(struct server_config *, unsigned int,
     const char *);
 static char	*get_custom_headers(struct kvtree *);
+static struct server_config	*server_by_host_header(struct client *,
+    char *);
+static int	 server_http_header_rules(struct client *,
+    struct server_config *);
 
 static struct http_method	 http_methods[] = HTTP_METHODS;
 static struct http_error	 http_errors[] = HTTP_ERRORS;
@@ -121,6 +125,7 @@ server_httpdesc_free(struct http_descriptor *desc)
 	desc->http_version = NULL;
 	free(desc->http_host);
 	desc->http_host = NULL;
+	server_http_wipe_auth(desc);
 
 	kv_purge(&desc->http_headers);
 	desc->http_lastheader = NULL;
@@ -163,6 +168,8 @@ server_http_authenticate(struct server_config *srv_conf, struct client *clt)
 
 	clt_user = decoded;
 	*clt_pass++ = '\0';
+	/* May be called more than once per request */
+	free(clt->clt_remote_user);
 	if ((clt->clt_remote_user = strdup(clt_user)) == NULL)
 		goto done;
 
@@ -198,12 +205,20 @@ done:
 	if (fp != NULL)
 		fclose(fp);
 
-	if (ba != NULL && ba->kv_value != NULL) {
-		explicit_bzero(ba->kv_value, strlen(ba->kv_value));
-		explicit_bzero(decoded, sizeof(decoded));
-	}
-
+	explicit_bzero(decoded, sizeof(decoded));
 	return (ret);
+}
+
+/* Wipe the credentials of a request */
+void
+server_http_wipe_auth(struct http_descriptor *desc)
+{
+	struct kv	*ba, key;
+
+	key.kv_key = "Authorization";
+	if ((ba = kv_find(&desc->http_headers, &key)) != NULL &&
+	    ba->kv_value != NULL)
+		explicit_bzero(ba->kv_value, strlen(ba->kv_value));
 }
 
 static int
@@ -726,6 +741,8 @@ server_read_httprange(struct bufferevent *bev, void *arg)
 	struct media_type	*media;
 	struct range_data	*r = &clt->clt_ranges;
 	struct range		*range;
+	char			*part;
+	int			 ret;
 
 	getmonotime(&clt->clt_tv_last);
 
@@ -737,12 +754,13 @@ server_read_httprange(struct bufferevent *bev, void *arg)
 		/* Read chunk data */
 		if ((off_t)size > r->range_toread) {
 			size = r->range_toread;
-			if (server_bufferevent_write_chunk(clt, src, size) ==
-			    -1)
+			if (server_resp_body(clt, EVBUFFER_DATA(src),
+			    size) == -1)
 				goto fail;
+			evbuffer_drain(src, size);
 			r->range_toread = 0;
 		} else {
-			if (server_bufferevent_write_buffer(clt, src) == -1)
+			if (server_resp_body_buffer(clt, src) == -1)
 				goto fail;
 			r->range_toread -= size;
 		}
@@ -757,9 +775,12 @@ server_read_httprange(struct bufferevent *bev, void *arg)
 		if (r->range_index >= r->range_count) {
 			if (r->range_count > 1) {
 				/* Add end marker */
-				if (server_bufferevent_printf(clt,
-				    "\r\n--%llu--\r\n",
-				    clt->clt_boundary) == -1)
+				if ((ret = asprintf(&part, "\r\n--%llu--\r\n",
+				    clt->clt_boundary)) == -1)
+					goto fail;
+				ret = server_resp_body(clt, part, ret);
+				free(part);
+				if (ret == -1)
 					goto fail;
 			}
 			r->range_toread = TOREAD_HTTP_NONE;
@@ -770,13 +791,17 @@ server_read_httprange(struct bufferevent *bev, void *arg)
 
 		if (r->range_count > 1) {
 			media = r->range_media;
-			if (server_bufferevent_printf(clt,
+			if ((ret = asprintf(&part,
 			    "\r\n--%llu\r\n"
 			    "Content-Type: %s/%s\r\n"
 			    "Content-Range: bytes %lld-%lld/%lld\r\n\r\n",
 			    clt->clt_boundary,
 			    media->media_type, media->media_subtype,
-			    range->start, range->end, r->range_total) == -1)
+			    range->start, range->end, r->range_total)) == -1)
+				goto fail;
+			ret = server_resp_body(clt, part, ret);
+			free(part);
+			if (ret == -1)
 				goto fail;
 		}
 		r->range_toread = range->end - range->start + 1;
@@ -799,8 +824,7 @@ server_read_httprange(struct bufferevent *bev, void *arg)
 	if (clt->clt_done)
 		goto done;
 
-	if (EVBUFFER_LENGTH(EVBUFFER_OUTPUT(clt->clt_bev)) > (size_t)
-	    SERVER_MAX_PREFETCH * clt->clt_sndbufsiz) {
+	if (!server_resp_writable(clt)) {
 		bufferevent_disable(clt->clt_srvbev, EV_READ);
 		clt->clt_srvbev_throttled = 1;
 	}
@@ -1373,25 +1397,114 @@ server_expand_http(struct client *clt, const char *val, char *buf,
 	return (buf);
 }
 
+/*
+ * Find the virtual host on the listener that matches the Host header
+ * Returns the default server if none matches, NULL on an invalid header.
+ */
+static struct server_config *
+server_by_host_header(struct client *clt, char *hostval)
+{
+	char			 hostname[HOST_NAME_MAX + 1];
+	struct server		*srv = clt->clt_srv;
+	struct server_config	*srv_conf;
+	struct str_find		 sm;
+	const char		*errstr = NULL;
+	int			 portval = -1, ret;
+
+	if (server_http_parsehost(hostval, hostname,
+	    sizeof(hostname), &portval) == NULL)
+		return (NULL);
+
+	TAILQ_FOREACH(srv_conf, &srv->srv_hosts, entry) {
+#ifdef DEBUG
+		if ((srv_conf->flags & SRVFLAG_LOCATION) == 0) {
+			DPRINTF("%s: virtual host \"%s:%u\""
+			    " host \"%s\" (\"%s\")",
+			    __func__, srv_conf->name,
+			    ntohs(srv_conf->port), hostval, hostname);
+		}
+#endif
+		if (srv_conf->flags & SRVFLAG_LOCATION)
+			continue;
+		else if (srv_conf->flags & SRVFLAG_SERVER_MATCH) {
+			ret = str_find(hostname, srv_conf->name, &sm, 1,
+			    &errstr) > 0 ? 0 : -1;
+		} else {
+			ret = fnmatch(srv_conf->name, hostname, FNM_CASEFOLD);
+		}
+		if (ret == 0 && errstr == NULL &&
+		    (portval == -1 || portval == srv_conf->port)) {
+			/* Found */
+			return srv_conf;
+		}
+	}
+	/* No match, keep the default server */
+	return (clt->clt_srv_conf);
+}
+
 int
 server_response(struct httpd *httpd, struct client *clt)
 {
 	char			 path[PATH_MAX];
 	char			 hostname[HOST_NAME_MAX + 1];
+	char			*urlproto = NULL, *urlhost = NULL;
+	char			*urlpath = NULL;
 	struct http_descriptor	*desc = clt->clt_descreq;
 	struct http_descriptor	*resp = clt->clt_descresp;
 	struct server		*srv = clt->clt_srv;
 	struct server_config	*srv_conf = &srv->srv_conf;
 	struct kv		*kv, key, *host;
-	struct str_find		 sm;
-	int			 portval = -1, ret;
-	char			*hostval, *query;
-	const char		*errstr = NULL;
-	struct header_rule	*mrule = NULL;
+	char			*query;
+	int			 http11;
+
+	if (desc->http_path == NULL)
+		goto fail;
+
+	/* Multiple Host headers are not allowed (RFC 9112 3.2) */
+	key.kv_key = "Host";
+	if ((host = kv_find(&desc->http_headers, &key)) != NULL &&
+	    !TAILQ_EMPTY(&host->kv_children))
+		goto fail;
+
+	http11 = (strcmp(desc->http_version, "HTTP/1.1") == 0);
+
+	/* A client MUST send a Host header field in all HTTP/1.1 */
+	if (host == NULL && http11)
+		goto fail;
+
+	/*
+	 * Clients may send the full URL (GET http://host/path),
+	 * Use the path as request path. The host from the URL wins
+	 * over the Host header, which origin servers must ignore in
+	 * this case (RFC 9112 3.2.2).
+	 */
+	if (*desc->http_path != '/') {
+		if (parse_url(desc->http_path, &urlproto, &urlhost,
+		    &urlpath) == -1)
+			goto fail;
+		if ((strcasecmp(urlproto, "http://") != 0 &&
+		    strcasecmp(urlproto, "https://") != 0) ||
+		    strchr(urlhost, '@') != NULL)
+			goto fail;
+
+		free(desc->http_path);
+		desc->http_path = urlpath;
+		urlpath = NULL;
+
+		if (host != NULL) {
+			if (kv_set(host, "%s", urlhost) == -1)
+				goto fail;
+		} else if ((host = kv_add(&desc->http_headers, "Host",
+		    urlhost)) == NULL)
+			goto fail;
+
+		free(urlproto);
+		free(urlhost);
+		urlproto = urlhost = NULL;
+	}
 
 	/* Preserve original path */
-	if (desc->http_path == NULL ||
-	    (desc->http_path_orig = strdup(desc->http_path)) == NULL)
+	if ((desc->http_path_orig = strdup(desc->http_path)) == NULL)
 		goto fail;
 
 	/* Decode the URL */
@@ -1405,16 +1518,20 @@ server_response(struct httpd *httpd, struct client *clt)
 	if ((desc->http_path = strdup(path)) == NULL)
 		goto fail;
 
-	key.kv_key = "Host";
-	if ((host = kv_find(&desc->http_headers, &key)) != NULL &&
-	    host->kv_value == NULL)
-		host = NULL;
-
-	if (strcmp(desc->http_version, "HTTP/1.1") == 0) {
-		/* Host header is mandatory */
-		if (host == NULL)
+	if (host != NULL && host->kv_value != NULL) {
+		if (strlcpy(hostname, host->kv_value, sizeof(hostname)) >=
+		    sizeof(hostname))
 			goto fail;
+	}
+	else {
+		/* Fallback: use the actual server IP address */
+		host = NULL;
+		if (server_http_host(&clt->clt_srv_ss, hostname,
+		    sizeof(hostname)) == NULL)
+			goto fail;
+	}
 
+	if (http11) {
 		/* Is the connection persistent? */
 		key.kv_key = "Connection";
 		if ((kv = kv_find(&desc->http_headers, &key)) != NULL &&
@@ -1432,54 +1549,12 @@ server_response(struct httpd *httpd, struct client *clt)
 			clt->clt_persist = 0;
 	}
 
-	/*
-	 * Do we have a Host header and matching configuration?
-	 * XXX the Host can also appear in the URL path.
-	 */
+	/* Do we have a Host header and matching configuration? */
 	if (host != NULL) {
-		if ((hostval = server_http_parsehost(host->kv_value,
-		    hostname, sizeof(hostname), &portval)) == NULL)
+		if ((srv_conf = server_by_host_header(clt, hostname)) == NULL)
 			goto fail;
-
-		TAILQ_FOREACH(srv_conf, &srv->srv_hosts, entry) {
-#ifdef DEBUG
-			if ((srv_conf->flags & SRVFLAG_LOCATION) == 0) {
-				DPRINTF("%s: virtual host \"%s:%u\""
-				    " host \"%s\" (\"%s\")",
-				    __func__, srv_conf->name,
-				    ntohs(srv_conf->port), host->kv_value,
-				    hostname);
-			}
-#endif
-			if (srv_conf->flags & SRVFLAG_LOCATION)
-				continue;
-			else if (srv_conf->flags & SRVFLAG_SERVER_MATCH)
-				ret = str_find(hostname, srv_conf->name,
-				    &sm, 1, &errstr) > 0 ? 0 : -1;
-			else
-				ret = fnmatch(srv_conf->name,
-				    hostname, FNM_CASEFOLD);
-			if (ret == 0 && errstr == NULL &&
-			    (portval == -1 || portval == srv_conf->port)) {
-				/* Replace host configuration */
-				clt->clt_srv_conf = srv_conf;
-				srv_conf = NULL;
-				break;
-			}
-		}
-	}
-
-	if (srv_conf != NULL) {
-		/* Use the actual server IP address */
-		if (server_http_host(&clt->clt_srv_ss, hostname,
-		    sizeof(hostname)) == NULL)
-			goto fail;
-	} else {
-		/* Host header was valid and found */
-		if (strlcpy(hostname, host->kv_value, sizeof(hostname)) >=
-		    sizeof(hostname))
-			goto fail;
-		srv_conf = clt->clt_srv_conf;
+		/* Replace host configuration */
+		clt->clt_srv_conf = srv_conf;
 	}
 
 	/* Set request timeout from matching host configuration. */
@@ -1506,24 +1581,13 @@ server_response(struct httpd *httpd, struct client *clt)
 		server_abort_http(clt, 500, desc->http_path);
 		return (-1);
 	}
-	if ((mrule = server_match_header_rule(srv_conf, desc)) != NULL) {
-		switch (mrule->action) {
-		case HEADER_ACTION_DROP:
-			(void)server_log_http(clt, 0, 0);
-			server_close(clt, mrule->return_uri);
-			return (-1);
-		case HEADER_ACTION_RDR:
-		case HEADER_ACTION_RETURN:
-			server_abort_http(clt, mrule->return_code,
-			    mrule->return_uri);
-			return (-1);
-		default:
-			break;
-		}
-	}
 
 	/* Optional rewrite */
 	if (srv_conf->flags & SRVFLAG_PATH_REWRITE) {
+		/* Header rules of the rewriting location apply as well */
+		if (server_http_header_rules(clt, srv_conf) == -1)
+			return (-1);
+
 		/* Expand macros */
 		if (server_expand_http(clt, srv_conf->path,
 		    path, sizeof(path)) == NULL)
@@ -1563,6 +1627,52 @@ server_response(struct httpd *httpd, struct client *clt)
 		}
 	}
 
+	return (server_file(httpd, clt));
+ fail:
+	free(urlproto);
+	free(urlhost);
+	free(urlpath);
+	server_abort_http(clt, 400, "bad request");
+	return (-1);
+}
+
+static int
+server_http_header_rules(struct client *clt, struct server_config *srv_conf)
+{
+	struct header_rule	*mrule;
+
+	if ((mrule = server_match_header_rule(srv_conf,
+	    clt->clt_descreq)) == NULL)
+		return (0);
+
+	switch (mrule->action) {
+	case HEADER_ACTION_DROP:
+		(void)server_log_http(clt, 0, 0);
+		server_close(clt, mrule->return_uri);
+		return (-1);
+	case HEADER_ACTION_RDR:
+	case HEADER_ACTION_RETURN:
+		server_abort_http(clt, mrule->return_code,
+		    mrule->return_uri);
+		return (-1);
+	default:
+		break;
+	}
+	return (0);
+}
+
+/*
+ * Enforce the access settings of the location that is about to
+ * serve the request.
+ */
+int
+server_http_access(struct client *clt, struct server_config *srv_conf)
+{
+	struct http_descriptor	*desc = clt->clt_descreq;
+
+	if (server_http_header_rules(clt, srv_conf) == -1)
+		return (-1);
+
 	if (clt->clt_toread > 0 && (size_t)clt->clt_toread >
 	    srv_conf->maxrequestbody) {
 		server_abort_http(clt, 413, "request body too large");
@@ -1574,19 +1684,21 @@ server_response(struct httpd *httpd, struct client *clt)
 		return (-1);
 	}
 
+	/* Location is blocked */
 	if (srv_conf->flags & SRVFLAG_BLOCK) {
 		server_abort_http(clt, srv_conf->return_code,
 		    srv_conf->return_uri);
 		return (-1);
-	} else if (srv_conf->flags & SRVFLAG_AUTH &&
+	}
+
+	/* Location requires authentication */
+	if (srv_conf->flags & SRVFLAG_AUTH &&
 	    server_http_authenticate(srv_conf, clt) == -1) {
 		server_abort_http(clt, 401, srv_conf->auth_realm);
 		return (-1);
-	} else
-		return (server_file(httpd, clt));
- fail:
-	server_abort_http(clt, 400, "bad request");
-	return (-1);
+	}
+
+	return (0);
 }
 
 const char *
@@ -1741,6 +1853,110 @@ get_custom_headers(struct kvtree *headers)
 	return (NULL);
 }
 
+/*
+ * Response writer. A response starts with a status code, the headers
+ * and the body length, -1 if it is unknown. The writer adds the status
+ * line, the Connection header and the framing: Content-Length or a
+ * close-delimited body. No body is sent for HEAD and for the status
+ * codes that do not allow one.
+ */
+int
+server_resp_start(struct client *clt, unsigned int code,
+    struct kvtree *headers, off_t len, int flags)
+{
+	struct http_descriptor	*desc = clt->clt_descreq;
+	struct http_descriptor	*resp = clt->clt_descresp;
+	const char		*error, *version;
+	struct kv		*hdr, *kv;
+	char			 buf[32];
+
+	if (clt->clt_bev == NULL || clt->clt_close_after_write)
+		return (-1);
+
+	if ((error = server_httperror_byid(code)) == NULL)
+		error = "Unknown Error";
+	if (resp == NULL || resp->http_version == NULL)
+		version = "HTTP/1.0";
+	else
+		version = resp->http_version;
+
+	if (kv_add(headers, "Connection",
+	    clt->clt_persist ? "keep-alive" : "close") == NULL)
+		return (-1);
+
+	/* No body for 1xx and 204, else the length, none for 304 */
+	if ((code >= 100 && code < 200) || code == 204)
+		flags |= SERVER_RESP_S_NO_BODY;
+	else if (len >= 0) {
+		(void)snprintf(buf, sizeof(buf), "%lld", (long long)len);
+		if (kv_add(headers, "Content-Length", buf) == NULL)
+			return (-1);
+	} else if (code == 304)
+		flags |= SERVER_RESP_S_NO_BODY;
+	if (desc != NULL && desc->http_method == HTTP_METHOD_HEAD)
+		flags |= SERVER_RESP_S_NO_BODY;
+
+	if (server_bufferevent_printf(clt, "%s %03u %s\r\n",
+	    version, code, error) == -1)
+		return (-1);
+	RB_FOREACH(hdr, kvtree, headers) {
+		if (server_writeheader_http(clt, hdr, NULL) == -1)
+			return (-1);
+		TAILQ_FOREACH(kv, &hdr->kv_children, kv_entry) {
+			if (server_writeheader_http(clt, kv, NULL) == -1)
+				return (-1);
+		}
+	}
+	if (server_bufferevent_print(clt, "\r\n") == -1)
+		return (-1);
+
+	clt->clt_resp_flags = flags | SERVER_RESP_S_STARTED;
+
+	return (0);
+}
+
+/* Send body data */
+int
+server_resp_body(struct client *clt, const void *data, size_t len)
+{
+	if ((clt->clt_resp_flags & SERVER_RESP_S_STARTED) == 0)
+		return (-1);
+	if ((clt->clt_resp_flags & SERVER_RESP_S_NO_BODY) || len == 0)
+		return (0);
+	return (bufferevent_write(clt->clt_bev, data, len));
+}
+
+/* Send a buffer as body data and drain it */
+int
+server_resp_body_buffer(struct client *clt, struct evbuffer *buf)
+{
+	size_t	 len = EVBUFFER_LENGTH(buf);
+
+	if ((clt->clt_resp_flags & SERVER_RESP_S_STARTED) == 0)
+		return (-1);
+	if ((clt->clt_resp_flags & SERVER_RESP_S_NO_BODY) || len == 0) {
+		evbuffer_drain(buf, len);
+		return (0);
+	}
+	return (bufferevent_write_buffer(clt->clt_bev, buf));
+}
+
+/* Finish the response, if one was started */
+int
+server_resp_end(struct client *clt)
+{
+	clt->clt_resp_flags = 0;
+	return (0);
+}
+
+/* Returns 0 while the client is too slow to take more data */
+int
+server_resp_writable(struct client *clt)
+{
+	return (EVBUFFER_LENGTH(EVBUFFER_OUTPUT(clt->clt_bev)) <=
+	    (size_t)SERVER_MAX_PREFETCH * clt->clt_sndbufsiz);
+}
+
 int
 server_response_http(struct client *clt, unsigned int code,
     struct media_type *media, off_t size, time_t mtime)
@@ -1759,34 +1975,16 @@ server_response_http(struct client *clt, unsigned int code,
 	if (server_log_http(clt, code, size >= 0 ? size : 0) == -1)
 		return (-1);
 
-	/* Add error codes */
-	if (kv_setkey(&resp->http_pathquery, "%u", code) == -1 ||
-	    kv_set(&resp->http_pathquery, "%s", error) == -1)
-		return (-1);
-
 	/* Add server banner header to response unless suppressed */
 	if ((srv_conf->flags & SRVFLAG_NO_BANNER) == 0) {
 		if (kv_add(&resp->http_headers, "Server",
 		    HTTPD_SERVERNAME) == NULL)
 			return (-1);
 	}
-	/* Is it a persistent connection? */
-	if (clt->clt_persist) {
-		if (kv_add(&resp->http_headers,
-		    "Connection", "keep-alive") == NULL)
-			return (-1);
-	} else if (kv_add(&resp->http_headers, "Connection", "close") == NULL)
-		return (-1);
 
 	/* Set media type */
 	if ((ct = kv_add(&resp->http_headers, "Content-Type", NULL)) == NULL ||
 	    kv_set(ct, "%s/%s", media->media_type, media->media_subtype) == -1)
-		return (-1);
-
-	/* Set content length, if specified */
-	if (size >= 0 && ((cl =
-	    kv_add(&resp->http_headers, "Content-Length", NULL)) == NULL ||
-	    kv_set(cl, "%lld", (long long)size) == -1))
 		return (-1);
 
 	if (srv_conf->flags & SRVFLAG_STATIC_CACHE_CONTROL) {
@@ -1827,13 +2025,12 @@ server_response_http(struct client *clt, unsigned int code,
 		return (-1);
 
 	/* Write completed header */
-	if (server_writeresponse_http(clt) == -1 ||
-	    server_bufferevent_print(clt, "\r\n") == -1 ||
-	    server_headers(clt, resp, server_writeheader_http, NULL) == -1 ||
-	    server_bufferevent_print(clt, "\r\n") == -1)
+	if (server_resp_start(clt, code, &resp->http_headers, size, 0) == -1)
 		return (-1);
 
 	if (size <= 0 || resp->http_method == HTTP_METHOD_HEAD) {
+		if (server_resp_end(clt) == -1)
+			return (-1);
 		bufferevent_enable(clt->clt_bev, EV_READ|EV_WRITE);
 		if (clt->clt_persist)
 			clt->clt_toread = TOREAD_HTTP_HEADER;

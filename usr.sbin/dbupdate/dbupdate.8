@@ -1,4 +1,4 @@
-.\" $OpenBSD: dbupdate.8,v 1.4 2026/11/02 15:31:39 phessler Exp $
+.\" $OpenBSD: dbupdate.8,v 1.7 2026/11/24 05:12:58 jsg Exp $
 .\"
 .\" Copyright (c) 2026 Theo de Raadt <deraadt@openbsd.org>
 .\"
@@ -14,7 +14,7 @@
 .\" ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 .\" OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 .\"
-.Dd $Mdocdate: November 2 2026 $
+.Dd $Mdocdate: November 24 2026 $
 .Dt DBUPDATE 8
 .Os
 .Sh NAME
@@ -36,14 +36,18 @@ or
 mechanisms.
 .Pp
 This is a different distribution and polling mechanism which is
-kept simple as possible so that it can be run regularily as root
-in 
+kept simple as possible so that it can be run regularly as root
+in
 .Xr cron 8 .
 .Pp
 The two databases currently updated are
 .Pa /etc/ssl/cert.pem
 and
 .Pa /usr/share/zoneinfo .
+.Pp
+To handle local additions, if
+.Pa /etc/ssl/cert.local.pem
+exists, the contents are prepended to the installed certificate database.
 .Pp
 The options are as follows:
 .Bl -tag -width Ds
@@ -57,6 +61,7 @@ normally only updates new files.
 This option forces download and installation.
 .It Fl n
 Dry run (prints out what it would have done).
+.El
 .Sh FILES
 .Bl -tag -width Ds
 .It Pa /var/dbupdate

@@ -1,4 +1,4 @@
-/*	$OpenBSD: udp_usrreq.c,v 1.351 2026/07/17 18:51:29 bluhm Exp $	*/
+/*	$OpenBSD: udp_usrreq.c,v 1.353 2026/11/20 21:23:53 bluhm Exp $	*/
 /*	$NetBSD: udp_usrreq.c,v 1.28 1996/03/16 23:54:03 christos Exp $	*/
 
 /*
@@ -309,7 +309,7 @@ udp_input(struct mbuf **mp, int *offp, int proto, int af, struct netstack *ns)
 	if (atomic_load_int(&udpencap_enable) && udpencap_port_local &&
 	    atomic_load_int(&esp_enable) &&
 #if NPF > 0
-	    !(m->m_pkthdr.pf.flags & PF_TAG_DIVERTED) &&
+	    !(m->m_pkthdr.pf.flags & PF_FLAG_DIVERTED) &&
 #endif
 	    uh->uh_dport == htons(udpencap_port_local)) {
 		u_int32_t spi;
@@ -987,7 +987,7 @@ udp_output(struct inpcb *inp, struct mbuf *m, struct mbuf *addr,
 				goto release;
 			}
 			cm = (struct cmsghdr *)cmsgs;
-			if (cm->cmsg_len < CMSG_LEN(0) ||
+			if (cm->cmsg_len < CMSG_LEN(0) || cm->cmsg_len > clen ||
 			    CMSG_ALIGN(cm->cmsg_len) > clen) {
 				error = EINVAL;
 				goto release;

@@ -1,4 +1,4 @@
-/*	$OpenBSD: efiboot.c,v 1.72 2026/09/04 17:48:11 mglocker Exp $	*/
+/*	$OpenBSD: efiboot.c,v 1.75 2026/11/24 19:20:03 mglocker Exp $	*/
 
 /*
  * Copyright (c) 2015 YASUOKA Masahiko <yasuoka@yasuoka.net>
@@ -162,9 +162,6 @@ efi_cons_getc(dev_t dev)
 {
 	EFI_INPUT_KEY	 key;
 	EFI_STATUS	 status;
-#if 0
-	UINTN		 dummy;
-#endif
 	static int	 lastchar = 0;
 
 	if (lastchar) {
@@ -174,17 +171,18 @@ efi_cons_getc(dev_t dev)
 		return (r);
 	}
 
+	/*
+	 * Some firmware (HP OmniBook X) only polls the keyboard from the
+	 * notify function of the WaitForKey event, so poll it with
+	 * CheckEvent().  On old versions of U-Boot, WaitForEvent() never
+	 * returns, so don't use it here.
+	 */
+	(void)BS->CheckEvent(conin->WaitForKey);
 	status = conin->ReadKeyStroke(conin, &key);
 	while (status == EFI_NOT_READY || key.UnicodeChar == 0) {
 		if (dev & 0x80)
 			return (0);
-		/*
-		 * XXX The implementation of WaitForEvent() in U-boot
-		 * is broken and neverreturns.
-		 */
-#if 0
-		BS->WaitForEvent(1, &conin->WaitForKey, &dummy);
-#endif
+		(void)BS->CheckEvent(conin->WaitForKey);
 		status = conin->ReadKeyStroke(conin, &key);
 	}
 
@@ -610,7 +608,9 @@ efi_dma_constraint(void)
 	    fdt_node_is_compatible(node, "rockchip,rk3588") ||
 	    fdt_node_is_compatible(node, "rockchip,rk3588s"))
 		dma_constraint[1] = htobe64(0xffffffff);
-	if (fdt_node_is_compatible(node, "qcom,sc8280xp") ||
+	if (fdt_node_is_compatible(node, "qcom,glymur") ||
+	    fdt_node_is_compatible(node, "qcom,mahua") ||
+	    fdt_node_is_compatible(node, "qcom,sc8280xp") ||
 	    fdt_node_is_compatible(node, "qcom,x1e80100"))
 		dma_constraint[1] = htobe64(0xffffffff);
 
@@ -835,7 +835,19 @@ efi_timer_cleanup(void)
 time_t
 getsecs(void)
 {
-	return ticks;
+	uint64_t freq, val0, val1, cnt;
+
+	__asm volatile("mrs %x0, CNTFRQ_EL0" : "=r" (freq));
+	if (freq == 0)
+		return ticks;
+
+	/* Work around Cortex-A73 errata 858921; see agtimer.c */
+	__asm volatile("isb" ::: "memory");
+	__asm volatile("mrs %x0, CNTVCT_EL0" : "=r" (val0));
+	__asm volatile("mrs %x0, CNTVCT_EL0" : "=r" (val1));
+	cnt = ((val0 ^ val1) & 0x100000000ULL) ? val0 : val1;
+
+	return cnt / freq;
 }
 
 /*
@@ -1168,8 +1180,14 @@ struct smbios_dtb {
 	  "qcom/x1e78100-lenovo-thinkpad-t14s.dtb" },
 	{ "LENOVO", "21NH",
 	  "qcom/x1p42100-lenovo-thinkbook-16.dtb" },
+	{ "LENOVO", "22A7",
+	  "qcom/mahua-lenovo-thinkpad-t14s-gen7-lcd.dtb" },
+	{ "LENOVO", "22A8",
+	  "qcom/mahua-lenovo-thinkpad-t14s-gen7-lcd.dtb" },
 	{ "LENOVO", "83ED",
 	  "qcom/x1e80100-lenovo-yoga-slim7x.dtb" },
+	{ "LENOVO", "83QR",
+	  "qcom/glymur-lenovo-yoga-slim7x.dts" },
 	{ "Microsoft Corporation", "Windows Dev Kit 2023",
 	  "qcom/sc8280xp-microsoft-blackrock.dtb" },
 	{ "Qualcomm", "CRD",

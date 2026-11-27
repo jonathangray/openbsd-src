@@ -1,4 +1,4 @@
-/*	$OpenBSD: listen.c,v 1.18 2026/10/09 14:51:36 deraadt Exp $	*/
+/*	$OpenBSD: listen.c,v 1.21 2026/11/20 09:18:47 ratchov Exp $	*/
 /*
  * Copyright (c) 2008 Alexandre Ratchov <alex@caoua.org>
  *
@@ -75,7 +75,8 @@ listen_close(struct listen *f)
 int
 listen_new_un(unsigned int unit)
 {
-	int len, sock, oldumask;
+	size_t len;
+	int sock;
 	struct sockaddr_un sockname;
 	struct listen *f;
 	struct stat sb;
@@ -86,11 +87,11 @@ listen_new_un(unsigned int unit)
 	uid = geteuid();
 	if (uid == 0) {
 		mask = 022;
-		len = snprintf(sockname.sun_path, sizeof(sockname.sun_path),
+		len = xsnprintf(sockname.sun_path, sizeof(sockname.sun_path),
 		    SOCKPATH_DIR "/" SOCKPATH_FILE "%u", unit);
 	} else {
 		mask = 077;
-		len = snprintf(sockname.sun_path, sizeof(sockname.sun_path),
+		len = xsnprintf(sockname.sun_path, sizeof(sockname.sun_path),
 		    SOCKPATH_DIR "-%u/" SOCKPATH_FILE "%u", uid, unit);
 	}
 	if (len >= sizeof(sockname.sun_path)) {
@@ -134,7 +135,7 @@ listen_new_un(unsigned int unit)
 		goto bad_close;
 	}
 	sockname.sun_family = AF_UNIX;
-	oldumask = umask(0111);
+	omask = umask(0111);
 	if (bind(sock, (struct sockaddr *)&sockname,
 		sizeof(struct sockaddr_un)) == -1) {
 		logx(0, "%s: failed to bind socket", sockname.sun_path);
@@ -144,7 +145,7 @@ listen_new_un(unsigned int unit)
 		logx(0, "%s: failed to listen", sockname.sun_path);
 		goto bad_close;
 	}
-	umask(oldumask);
+	umask(omask);
 	f = xmalloc(sizeof(struct listen));
 	f->file = file_new(&listen_fileops, f, "unix", 1);
 	if (f->file == NULL)
@@ -170,7 +171,7 @@ listen_new_tcp(char *addr, unsigned int port)
 	 * obtain a list of possible addresses for the host/port
 	 */
 	memset(&aihints, 0, sizeof(struct addrinfo));
-	snprintf(serv, sizeof(serv), "%u", port);
+	xsnprintf(serv, sizeof(serv), "%u", port);
 	host = strcmp(addr, "-") == 0 ? NULL : addr;
 	aihints.ai_flags |= AI_PASSIVE;
 	aihints.ai_socktype = SOCK_STREAM;

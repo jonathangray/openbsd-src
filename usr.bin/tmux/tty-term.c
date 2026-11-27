@@ -1,4 +1,4 @@
-/* $OpenBSD: tty-term.c,v 1.114 2026/10/15 08:21:11 nicm Exp $ */
+/* $OpenBSD: tty-term.c,v 1.119 2026/11/26 14:17:29 nicm Exp $ */
 
 /*
  * Copyright (c) 2008 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -102,6 +102,7 @@ static const struct tty_term_code_entry tty_term_codes[] = {
 	[TTYC_ENESC] = { TTYCODE_STRING, "Enesc" },
 	[TTYC_ENFCS] = { TTYCODE_STRING, "Enfcs" },
 	[TTYC_ENMG] = { TTYCODE_STRING, "Enmg" },
+	[TTYC_ESGR] = { TTYCODE_FLAG, "Esgr" },
 	[TTYC_FSL] = { TTYCODE_STRING, "fsl" },
 	[TTYC_HLS] = { TTYCODE_STRING, "Hls" },
 	[TTYC_HOME] = { TTYCODE_STRING, "home" },
@@ -257,6 +258,7 @@ static const struct tty_term_code_entry tty_term_codes[] = {
 	[TTYC_OL] = { TTYCODE_STRING, "ol" },
 	[TTYC_OP] = { TTYCODE_STRING, "op" },
 	[TTYC_RECT] = { TTYCODE_STRING, "Rect" },
+	[TTYC_REP] = { TTYCODE_STRING, "rep" },
 	[TTYC_REV] = { TTYCODE_STRING, "rev" },
 	[TTYC_RGB] = { TTYCODE_FLAG, "RGB" },
 	[TTYC_RIN] = { TTYCODE_STRING, "rin" },
@@ -368,7 +370,7 @@ tty_term_apply(struct tty_term *term, const char *capabilities, int quiet,
 {
 	const struct tty_term_code_entry	*ent;
 	struct tty_code				*code;
-	size_t                                   offset = 0;
+	size_t					 offset = 0;
 	char					*cp, *value, *s;
 	const char				*errstr, *name = term->name;
 	u_int					 i;
@@ -410,6 +412,10 @@ tty_term_apply(struct tty_term *term, const char *capabilities, int quiet,
 			if ((flags & TERM_NOREPLACE) &&
 			    code->type != TTYCODE_NONE)
 				continue;
+			if (i == TTYC_CUP)
+				term->flags &= ~TERM_DIRECTCUP;
+			if (i == TTYC_SETRGBF || i == TTYC_SETRGBB)
+				term->flags &= ~TERM_DIRECTRGB;
 
 			if (remove) {
 				if (code->type == TTYCODE_STRING)
@@ -444,6 +450,42 @@ tty_term_apply(struct tty_term *term, const char *capabilities, int quiet,
 	}
 }
 
+static void
+tty_term_free_colours(struct tty_term *term)
+{
+	u_int	i;
+
+	for (i = 0; i < nitems(term->setaf); i++) {
+		free(term->setaf[i]);
+		term->setaf[i] = NULL;
+		free(term->setab[i]);
+		term->setab[i] = NULL;
+	}
+}
+
+static void
+tty_term_build_colours(struct tty_term *term)
+{
+	u_int		 i;
+	int		 setaf, setab;
+	const char	*s;
+
+	tty_term_free_colours(term);
+
+	setaf = tty_term_has(term, TTYC_SETAF);
+	setab = tty_term_has(term, TTYC_SETAB);
+	for (i = 0; i < nitems(term->setaf); i++) {
+		if (setaf) {
+			s = tty_term_string_i(term, TTYC_SETAF, i);
+			term->setaf[i] = xstrdup(s);
+		}
+		if (setab) {
+			s = tty_term_string_i(term, TTYC_SETAB, i);
+			term->setab[i] = xstrdup(s);
+		}
+	}
+}
+
 void
 tty_term_apply_overrides(struct tty_term *term)
 {
@@ -468,7 +510,28 @@ tty_term_apply_overrides(struct tty_term *term)
 		a = options_array_next(a);
 	}
 
-	/* Log the SIXEL flag. */
+	/* Emulate screen's italics behaviour if default-terminal is screen. */
+	s = options_get_string(global_options, "default-terminal");
+	if (tty_term_has(term, TTYC_SITM) &&
+	    strcmp(s, "screen") != 0 &&
+	    strncmp(s, "screen-", 7) != 0)
+		term->italics = TTYC_SITM;
+	else
+		term->italics = TTYC_SMSO;
+
+	/* Cache the separate reset mask when italics use SGR. */
+	term->separate_reset = 0;
+	if (term->italics == TTYC_SITM && tty_term_flag(term, TTYC_ESGR))
+		term->separate_reset = GRID_ATTR_SEPARATE_RESET;
+
+	/* Update the VT100 flag. */
+	s = tty_term_string(term, TTYC_CLEAR);
+	if (tty_term_flag(term, TTYC_XT) || strncmp(s, "\033[", 2) == 0)
+		term->flags |= TERM_VT100LIKE;
+	else
+		term->flags &= ~(TERM_VT100LIKE|TERM_DIRECTCUP);
+	log_debug("VT100LIKE flag is %d", !!(term->flags & TERM_VT100LIKE));
+	log_debug("DIRECTCUP flag is %d", !!(term->flags & TERM_DIRECTCUP));
 	log_debug("SIXEL flag is %d", !!(term->flags & TERM_SIXEL));
 
 	/* Update the RGB flag if the terminal has RGB colours. */
@@ -476,8 +539,9 @@ tty_term_apply_overrides(struct tty_term *term)
 	    tty_term_has(term, TTYC_SETRGBB))
 		term->flags |= TERM_RGBCOLOURS;
 	else
-		term->flags &= ~TERM_RGBCOLOURS;
+		term->flags &= ~(TERM_RGBCOLOURS|TERM_DIRECTRGB);
 	log_debug("RGBCOLOURS flag is %d", !!(term->flags & TERM_RGBCOLOURS));
+	log_debug("DIRECTRGB flag is %d", !!(term->flags & TERM_DIRECTRGB));
 
 	/*
 	 * Set or clear the DECSLRM flag if the terminal has the margin
@@ -529,6 +593,7 @@ tty_term_apply_overrides(struct tty_term *term)
 	for (; acs[0] != '\0' && acs[1] != '\0'; acs += 2)
 		term->acs[(u_char) acs[0]][0] = acs[1];
 
+	tty_term_build_colours(term);
 	tty_term_validate(term);
 }
 
@@ -573,6 +638,7 @@ tty_term_create(struct tty *tty, char *name, char **caps, u_int ncaps,
 	term = xcalloc(1, sizeof *term);
 	term->tty = tty;
 	term->name = xstrdup(name);
+	term->flags = TERM_DIRECTCUP;
 	term->codes = xcalloc(tty_term_ncodes(), sizeof *term->codes);
 	LIST_INSERT_HEAD(&tty_terms, term, entry);
 
@@ -637,7 +703,7 @@ tty_term_create(struct tty *tty, char *name, char **caps, u_int ncaps,
 		if (strcasecmp(envent->value, "truecolor") == 0 ||
 		    strcasecmp(envent->value, "24bit") == 0)
 			tty_parse_client_features(c, "RGB", ",");
- 		else if (strstr(envent->value, "256") != NULL)
+		else if (strstr(envent->value, "256") != NULL)
 			tty_parse_client_features(c, "256", ",");
 	}
 
@@ -666,11 +732,8 @@ tty_term_create(struct tty *tty, char *name, char **caps, u_int ncaps,
 	 * Also add few features that VT100-like terminals should either
 	 * support or safely ignore.
 	 */
-	s = tty_term_string(term, TTYC_CLEAR);
-	if (tty_term_flag(term, TTYC_XT) || strncmp(s, "\033[", 2) == 0) {
-		term->flags |= TERM_VT100LIKE;
+	if (term->flags & TERM_VT100LIKE)
 		tty_parse_client_features(c, "bpaste,focus,title", ",");
-	}
 
 	/* Add RGB feature if terminal has RGB colours. */
 	if ((tty_term_flag(term, TTYC_TC) || tty_term_has(term, TTYC_RGB)) &&
@@ -705,6 +768,7 @@ tty_term_free(struct tty_term *term)
 			free(term->codes[i].value.string);
 	}
 	free(term->codes);
+	tty_term_free_colours(term);
 
 	LIST_REMOVE(term, entry);
 	free(term->name);
@@ -823,7 +887,15 @@ tty_term_string(struct tty_term *term, enum tty_code_code code)
 const char *
 tty_term_string_i(struct tty_term *term, enum tty_code_code code, int a)
 {
-	const char	*x = tty_term_string(term, code), *s;
+	const char	*x, *s;
+
+	if (a >= 0 && (u_int)a < nitems(term->setaf)) {
+		if (code == TTYC_SETAF && term->setaf[a] != NULL)
+			return (term->setaf[a]);
+		if (code == TTYC_SETAB && term->setab[a] != NULL)
+			return (term->setab[a]);
+	}
+	x = tty_term_string(term, code);
 
 	s = tiparm_s(1, 0, x, a);
 	if (s == NULL) {
@@ -837,6 +909,15 @@ const char *
 tty_term_string_ii(struct tty_term *term, enum tty_code_code code, int a, int b)
 {
 	const char	*x = tty_term_string(term, code), *s;
+	static char	 e[64];
+
+	if (code == TTYC_CUP &&
+	    (term->flags & TERM_DIRECTCUP) &&
+	    a >= 0 &&
+	    b >= 0) {
+		snprintf(e, sizeof e, "\033[%d;%dH", a + 1, b + 1);
+		return (e);
+	}
 
 	s = tiparm_s(2, 0, x, a, b);
 	if (s == NULL) {
@@ -846,11 +927,60 @@ tty_term_string_ii(struct tty_term *term, enum tty_code_code code, int a, int b)
 	return (s);
 }
 
+static const char *
+tty_check_rgb_cache(struct tty_term *term, enum tty_code_code code, int a,
+    int b, int c)
+{
+	struct tty_term_rgb	*rgb;
+	u_int			 colour, hash, i;
+
+	if (code != TTYC_SETRGBF && code != TTYC_SETRGBB)
+		return (NULL);
+	if ((~term->flags & TERM_DIRECTRGB) ||
+	    a < 0 || a > 255 ||
+	    b < 0 || b > 255 ||
+	    c < 0 || c > 255)
+		return (NULL);
+
+	colour = ((u_int)a << 16)|((u_int)b << 8)|(u_int)c;
+	hash = colour * 2654435761U;
+	hash ^= hash >> 16;
+	hash %= nitems(term->setrgbf);
+	if (code == TTYC_SETRGBF)
+		rgb = &term->setrgbf[hash];
+	else
+		rgb = &term->setrgbb[hash];
+	for (i = 0; i < nitems(rgb->colour); i++) {
+		if (rgb->string[i][0] != '\0' && rgb->colour[i] == colour) {
+			rgb->next = i ^ 1;
+			return (rgb->string[i]);
+		}
+	}
+
+	i = rgb->next;
+	rgb->next = i ^ 1;
+	rgb->colour[i] = colour;
+
+	if (code == TTYC_SETRGBF) {
+		snprintf(rgb->string[i], sizeof rgb->string[i],
+		    "\033[38;2;%d;%d;%dm", a, b, c);
+	} else {
+		snprintf(rgb->string[i], sizeof rgb->string[i],
+		    "\033[48;2;%d;%d;%dm", a, b, c);
+	}
+	return (rgb->string[i]);
+}
+
 const char *
 tty_term_string_iii(struct tty_term *term, enum tty_code_code code, int a,
     int b, int c)
 {
-	const char	*x = tty_term_string(term, code), *s;
+	const char	*x, *s;
+
+	s = tty_check_rgb_cache(term, code, a, b, c);
+	if (s != NULL)
+		return (s);
+	x = tty_term_string(term, code);
 
 	s = tiparm_s(3, 0, x, a, b, c);
 	if (s == NULL) {
