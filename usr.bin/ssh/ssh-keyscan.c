@@ -1,4 +1,4 @@
-/* $OpenBSD: ssh-keyscan.c,v 1.175 2026/11/25 17:08:58 djm Exp $ */
+/* $OpenBSD: ssh-keyscan.c,v 1.177 2026/11/30 10:40:35 dtucker Exp $ */
 /*
  * Copyright 1995, 1996 by David Mazieres <dm@lcs.mit.edu>.
  *
@@ -647,15 +647,22 @@ static void
 do_one_host(char *host)
 {
 	char *name = strnnsep(&host, " \t\n");
+	char *oname;
 	int j;
 
 	if (name == NULL)
 		return;
+	/*
+	 * The optional output name list is the next field. Don't let the
+	 * whitespace that separates it from the address list leak into it.
+	 */
+	if ((oname = strnnsep(&host, " \t\n")) == NULL)
+		oname = name;
 	for (j = KT_MIN; j <= KT_MAX; j *= 2) {
 		if (get_keytypes & j) {
 			while (ncon >= MAXCON)
 				conloop();
-			conalloc(name, *host ? host : name, j);
+			conalloc(name, oname, j);
 		}
 	}
 }
@@ -669,8 +676,9 @@ do_host(char *host)
 
 	if (host == NULL)
 		return;
-	if (addr_pton_cidr(host, &addr, &masklen) != 0) {
-		/* Assume argument is a hostname */
+	if (strchr(host, ' ') != NULL || strchr(host, '\t') != NULL ||
+	    addr_pton_cidr(host, &addr, &masklen) != 0) {
+		/* Assume argument is a hostname, or "hostname namelist". */
 		do_one_host(host);
 	} else {
 		/* Argument is a CIDR range */

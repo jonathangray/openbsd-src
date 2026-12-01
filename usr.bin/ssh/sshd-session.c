@@ -1,4 +1,4 @@
-/* $OpenBSD: sshd-session.c,v 1.29 2026/11/26 22:16:57 djm Exp $ */
+/* $OpenBSD: sshd-session.c,v 1.31 2026/11/29 05:24:41 djm Exp $ */
 /*
  * SSH2 implementation:
  * Privilege Separation:
@@ -205,7 +205,7 @@ grace_alarm_handler(int sig)
 		(void)sigaction(SIGTERM, &sa, NULL);
 		kill(0, SIGTERM);
 	} else if (privsep_is_preauth && pmonitor != NULL &&
-	    pmonitor->m_pid > 1) {
+	    !pmonitor->m_child_reaped && pmonitor->m_pid > 1) {
 		/*
 		 * The process group signal above does not reach the privsep
 		 * child if we are not the group leader (e.g. started via
@@ -1198,6 +1198,9 @@ main(int ac, char **av)
 
 	ssh_packet_set_timeout(ssh, options.client_alive_interval,
 	    options.client_alive_count_max);
+	/* The key state has preauth QoS; a Match block may have changed it */
+	ssh_packet_set_qos(ssh, options.ip_qos_interactive,
+	    options.ip_qos_bulk);
 
 	/* Try to send all our hostkeys to the client */
 	notify_hostkeys(ssh);

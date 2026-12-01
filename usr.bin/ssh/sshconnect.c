@@ -1,4 +1,4 @@
-/* $OpenBSD: sshconnect.c,v 1.395 2026/11/26 20:01:05 djm Exp $ */
+/* $OpenBSD: sshconnect.c,v 1.397 2026/11/29 10:28:24 djm Exp $ */
 /*
  * Author: Tatu Ylonen <ylo@cs.hut.fi>
  * Copyright (c) 1995 Tatu Ylonen <ylo@cs.hut.fi>, Espoo, Finland
@@ -315,6 +315,16 @@ ssh_proxy_command_reaped(pid_t pid)
 {
 	if (pid == proxy_command_pid)
 		proxy_command_pid = 0;
+}
+
+/*
+ * Called when detaching ControlPersist to ensure ProxyCommand cleanup
+ * only happens in original process.
+ */
+void
+ssh_proxy_command_forget(void)
+{
+	proxy_command_pid = 0;
 }
 
 void
@@ -914,21 +924,20 @@ load_hostkeys_command(struct hostkeys *hostkeys, const char *command_template,
 			fatal_fr(r, "sshkey_to_base64 failed");
 	}
 	/*
-	 * NB. all returns later this function should go via "out" to
-	 * ensure the original SIGCHLD handler is restored properly.
+	 * NB. a command that cannot be started is fatal, like one that
+	 * fails: continuing without its output could cause revoked or
+	 * changed host keys to be missed.
 	 */
 	osigchld = ssh_signal(SIGCHLD, SIG_DFL);
 
 	/* Turn the command into an argument vector */
 	if (argv_split(command_template, &ac, &av, 0) != 0) {
-		error("%s \"%s\" contains invalid quotes", tag,
+		fatal("%s \"%s\" contains invalid quotes", tag,
 		    command_template);
-		goto out;
 	}
 	if (ac == 0) {
-		error("%s \"%s\" yielded no arguments", tag,
+		fatal("%s \"%s\" yielded no arguments", tag,
 		    command_template);
-		goto out;
 	}
 	for (i = 1; i < ac; i++) {
 		tmp = percent_dollar_expand(av[i],
@@ -950,14 +959,13 @@ load_hostkeys_command(struct hostkeys *hostkeys, const char *command_template,
 	if ((pid = subprocess(tag, command, ac, av, &f,
 	    SSH_SUBPROCESS_STDOUT_CAPTURE|SSH_SUBPROCESS_UNSAFE_PATH|
 	    SSH_SUBPROCESS_PRESERVE_ENV, NULL, NULL, NULL)) == 0)
-		goto out;
+		fatal("KnownHostsCommand failed");
 
 	load_hostkeys_file(hostkeys, hostfile_hostname, tag, f, 1);
 
 	if (exited_cleanly(pid, tag, command, 0) != 0)
 		fatal("KnownHostsCommand failed");
 
- out:
 	if (f != NULL)
 		fclose(f);
 	ssh_signal(SIGCHLD, osigchld);

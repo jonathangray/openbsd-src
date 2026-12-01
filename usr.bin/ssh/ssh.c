@@ -1,4 +1,4 @@
-/* $OpenBSD: ssh.c,v 1.648 2026/11/25 07:42:28 djm Exp $ */
+/* $OpenBSD: ssh.c,v 1.651 2026/11/29 05:26:03 djm Exp $ */
 /*
  * Author: Tatu Ylonen <ylo@cs.hut.fi>
  * Copyright (c) 1995 Tatu Ylonen <ylo@cs.hut.fi>, Espoo, Finland
@@ -1651,6 +1651,28 @@ main(int ac, char **av)
 		}
 	}
 
+	/*
+	 * Apply channels timeouts, if set. NB. this must happen before
+	 * muxclient() as a mux proxy client (-O proxy) returns from it and
+	 * skips connection setup, but still manages its own channels.
+	 */
+	channel_clear_timeouts(ssh);
+	for (j = 0; j < options.num_channel_timeouts; j++) {
+		double timeout;
+
+		debug3("applying channel timeout %s",
+		    options.channel_timeouts[j]);
+		if (parse_pattern_interval(options.channel_timeouts[j],
+		    &cp, &timeout) != 0) {
+			fatal_f("internal error: bad timeout %s",
+			    options.channel_timeouts[j]);
+		}
+		channel_add_timeout(ssh, cp, timeout);
+		free(cp);
+	}
+	channel_set_tcp_keepalives(ssh,
+	    options.tcp_keep_alive == SSH_KEEPALIVES_ALL);
+
 	if (muxclient_command != 0 && options.control_path == NULL)
 		fatal("No ControlPath specified for \"-O\" command");
 	/* NB. -Z only lists keys; it must not start a session via a master */
@@ -1688,24 +1710,6 @@ main(int ac, char **av)
 		timeout_ms = INT_MAX;
 	else
 		timeout_ms = options.connection_timeout * 1000;
-
-	/* Apply channels timeouts, if set */
-	channel_clear_timeouts(ssh);
-	for (j = 0; j < options.num_channel_timeouts; j++) {
-		double timeout;
-
-		debug3("applying channel timeout %s",
-		    options.channel_timeouts[j]);
-		if (parse_pattern_interval(options.channel_timeouts[j],
-		    &cp, &timeout) != 0) {
-			fatal_f("internal error: bad timeout %s",
-			    options.channel_timeouts[j]);
-		}
-		channel_add_timeout(ssh, cp, timeout);
-		free(cp);
-	}
-	channel_set_tcp_keepalives(ssh,
-	    options.tcp_keep_alive == SSH_KEEPALIVES_ALL);
 
 	/* Open a connection to the remote host. */
 	if (ssh_connect(ssh, host, options.host_arg, addrs, &hostaddr,
@@ -1858,6 +1862,7 @@ control_persist_detach(void)
 	pid_t pid;
 
 	debug_f("backgrounding master process");
+	ssh_proxy_command_forget();
 
 	/*
 	 * master (current process) into the background, and make the
@@ -2373,7 +2378,7 @@ load_public_identity_files(const struct ssh_conn_info *cinfo)
 #ifdef ENABLE_PKCS11
 	struct sshkey **keys = NULL;
 	char **comments = NULL;
-	int nkeys;
+	int nkeys, r;
 #endif /* PKCS11 */
 
 	n_ids = n_certs = 0;
@@ -2394,6 +2399,15 @@ load_public_identity_files(const struct ssh_conn_info *cinfo)
 	    &keys, &comments)) > 0) {
 		for (i = 0; i < nkeys; i++) {
 			if (n_ids >= SSH_MAX_IDENTITY_FILES) {
+				sshkey_free(keys[i]);
+				free(comments[i]);
+				continue;
+			}
+			/* Check RSA keys size and discard if undersized */
+			if ((r = sshkey_check_rsa_length(keys[i],
+			    options.required_rsa_size)) != 0) {
+				debug_fr(r, "ignoring %s PKCS#11 key \"%s\"",
+				    sshkey_ssh_name(keys[i]), comments[i]);
 				sshkey_free(keys[i]);
 				free(comments[i]);
 				continue;

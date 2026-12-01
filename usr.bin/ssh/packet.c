@@ -1,4 +1,4 @@
-/* $OpenBSD: packet.c,v 1.354 2026/11/26 03:44:28 djm Exp $ */
+/* $OpenBSD: packet.c,v 1.356 2026/11/29 05:05:35 dtucker Exp $ */
 /*
  * Author: Tatu Ylonen <ylo@cs.hut.fi>
  * Copyright (c) 1995 Tatu Ylonen <ylo@cs.hut.fi>, Espoo, Finland
@@ -1329,10 +1329,10 @@ ssh_packet_send2_wrapped(struct ssh *ssh)
 		/* clear padding */
 		explicit_bzero(cp, padlen);
 	}
-	/* sizeof (packet_len + pad_len + payload + padding) */
 	len = sshbuf_len(state->outgoing_packet);
 	cp = sshbuf_mutable_ptr(state->outgoing_packet);
-	if (cp == NULL) {
+	/* packet_len(4) + pad_len(1) + payload(min 1) + padding (min 4) */
+	if (cp == NULL || len < 10) {
 		r = SSH_ERR_INTERNAL_ERROR;
 		goto out;
 	}
@@ -3027,9 +3027,14 @@ sshpkt_protocol_error(struct ssh *ssh, const char *fmt,...)
 	if (ssh->state == NULL)
 		cleanup_exit(255); /* Can't poison? then exit */
 
-	if ((r = sshpkt_disconnect(ssh, "%s", buf)) != 0 ||
-	    (r = ssh_packet_write_wait(ssh)) != 0)
+	if ((r = sshpkt_disconnect(ssh, "%s", buf)) != 0) {
+		ssh->state->poisoned = 1;
 		return r;
+	}
+	if ((r = ssh_packet_write_wait(ssh)) != 0) {
+		ssh->state->poisoned = 1;
+		return r;
+	}
 	ssh->state->poisoned = 1;
 	return SSH_ERR_PROTOCOL_ERROR;
 }

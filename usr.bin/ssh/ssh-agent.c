@@ -1,4 +1,4 @@
-/* $OpenBSD: ssh-agent.c,v 1.339 2026/11/26 22:26:35 djm Exp $ */
+/* $OpenBSD: ssh-agent.c,v 1.341 2026/11/29 08:45:19 djm Exp $ */
 /*
  * Author: Tatu Ylonen <ylo@cs.hut.fi>
  * Copyright (c) 1995 Tatu Ylonen <ylo@cs.hut.fi>, Espoo, Finland
@@ -1605,14 +1605,14 @@ add_p11_identity(struct sshkey *key, char *comment, const char *provider,
 	if (lookup_identity(key) != NULL) {
 		sshkey_free(key);
 		free(comment);
-		return;
+		return -1;
 	}
 	if (check_dest_constraint_space(dest_constraints, ndest_constraints,
 	    NULL) != 0) {
 		error_f("too many destination constraint hostkeys loaded");
 		sshkey_free(key);
 		free(comment);
-		return 0;
+		return -1;
 	}
 	if (idtab->nentries >= AGENT_MAX_IDENTITIES) {
 		error_f("too many identities");
@@ -2247,6 +2247,8 @@ prepare_poll(struct pollfd **pfdp, size_t *npfdp, struct timespec *timeoutp, u_i
 			if (npfd > maxfds) {
 				debug3("out of fds (active %zu >= limit %u); "
 				    "skipping arming listener", npfd, maxfds);
+				pfd[j].fd = -1;
+				pfd[j].revents = pfd[j].events = 0;
 				break;
 			}
 			pfd[j].fd = sockets[i].fd;

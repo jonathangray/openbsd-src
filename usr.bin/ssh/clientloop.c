@@ -1,4 +1,4 @@
-/* $OpenBSD: clientloop.c,v 1.431 2026/11/26 21:51:26 djm Exp $ */
+/* $OpenBSD: clientloop.c,v 1.435 2026/11/28 02:23:05 djm Exp $ */
 /*
  * Author: Tatu Ylonen <ylo@cs.hut.fi>
  * Copyright (c) 1995 Tatu Ylonen <ylo@cs.hut.fi>, Espoo, Finland
@@ -817,13 +817,18 @@ client_process_net_input(struct ssh *ssh)
 	if (r == SSH_ERR_SYSTEM_ERROR) {
 		if (errno == EAGAIN || errno == EINTR || errno == EWOULDBLOCK)
 			return;
-		if (errno == EPIPE) {
-			quit_message("Connection to %s closed by remote host.",
-			    host);
-			return;
-		}
 	}
-	quit_message("Read from remote host %s: %s", host, ssh_err(r));
+	if (r == SSH_ERR_SYSTEM_ERROR && errno == EPIPE)
+		quit_message("Connection to %s closed by remote host.", host);
+	else
+		quit_message("Read from remote host %s: %s", host, ssh_err(r));
+	/*
+	 * The server may send the exit-status ahead of the remainder of the
+	 * session's output, so don't report it if the connection was lost
+	 * before the session completed.
+	 */
+	if (!session_closed && !channel_output_closed(ssh, session_ident))
+		exit_status = -1;
 }
 
 static void
@@ -1342,6 +1347,7 @@ process_escapes(struct ssh *ssh, Channel *c,
 				/* fake EOF on stdin */
 				if ((r = sshbuf_put_u8(bin, 4)) != 0)
 					fatal_fr(r, "sshbuf_put_u8");
+				ssh_proxy_command_forget();
 				return -1;
 			case '?':
 				print_escape_help(berr, efc->escape_char,
@@ -1873,6 +1879,10 @@ client_request_agent(struct ssh *ssh, const char *request_type, int rchan)
 	if (r != 0) {
 		if (r != SSH_ERR_AGENT_NOT_PRESENT)
 			debug_fr(r, "ssh_get_authentication_socket");
+		return NULL;
+	}
+	if ((sock = channel_fwd_fd(sock)) == -1) {
+		error("Agent forwarding socket: %s", strerror(errno));
 		return NULL;
 	}
 	if ((r = ssh_agent_bind_hostkey(sock, ssh->kex->initial_hostkey,

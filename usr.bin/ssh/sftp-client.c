@@ -1,4 +1,4 @@
-/* $OpenBSD: sftp-client.c,v 1.189 2026/10/30 08:53:23 djm Exp $ */
+/* $OpenBSD: sftp-client.c,v 1.193 2026/11/29 09:31:39 djm Exp $ */
 /*
  * Copyright (c) 2001-2004 Damien Miller <djm@openbsd.org>
  *
@@ -1869,29 +1869,38 @@ sftp_download(struct sftp_conn *conn, const char *remote_path,
 		else
 			status = SSH2_FX_OK;
 		/* Override umask and utimes if asked */
-		if (preserve_flag && fchmod(local_fd, mode) == -1)
+		if (preserve_flag && fchmod(local_fd, mode) == -1) {
 			error("local chmod \"%s\": %s", local_path,
 			    strerror(errno));
+			status = SSH2_FX_FAILURE;
+		}
 		if (preserve_flag &&
 		    (a->flags & SSH2_FILEXFER_ATTR_ACMODTIME)) {
 			struct timeval tv[2];
 			tv[0].tv_sec = a->atime;
 			tv[1].tv_sec = a->mtime;
 			tv[0].tv_usec = tv[1].tv_usec = 0;
-			if (utimes(local_path, tv) == -1)
+			if (utimes(local_path, tv) == -1) {
 				error("local set times \"%s\": %s",
 				    local_path, strerror(errno));
+				status = SSH2_FX_FAILURE;
+			}
 		}
 		if (resume_flag && !lmodified)
 			logit("File \"%s\" was not modified", local_path);
 		else if (fsync_flag) {
 			debug("syncing \"%s\"", local_path);
-			if (fsync(local_fd) == -1)
+			if (fsync(local_fd) == -1) {
 				error("local sync \"%s\": %s",
 				    local_path, strerror(errno));
+				status = SSH2_FX_FAILURE;
+			}
 		}
 	}
-	close(local_fd);
+	if (close(local_fd) == -1) {
+		error("close local \"%s\": %s", local_path, strerror(errno));
+		status = SSH2_FX_FAILURE;
+	}
 	sshbuf_free(msg);
 	free(handle);
 
@@ -2062,7 +2071,7 @@ sftp_upload(struct sftp_conn *conn, const char *local_path,
 
 	TAILQ_INIT(&acks);
 
-	if ((local_fd = open(local_path, O_RDONLY)) == -1) {
+	if ((local_fd = open(local_path, O_RDONLY|O_NONBLOCK)) == -1) {
 		error("open local \"%s\": %s", local_path, strerror(errno));
 		return(-1);
 	}
@@ -2076,6 +2085,7 @@ sftp_upload(struct sftp_conn *conn, const char *local_path,
 		close(local_fd);
 		return(-1);
 	}
+	unset_nonblock(local_fd);
 	stat_to_attrib(&sb, &a);
 
 	a.flags &= ~SSH2_FILEXFER_ATTR_SIZE;
@@ -2236,7 +2246,19 @@ sftp_upload(struct sftp_conn *conn, const char *local_path,
 		attrib_clear(&t);
 		t.flags = SSH2_FILEXFER_ATTR_SIZE;
 		t.size = highwater;
-		sftp_fsetstat(conn, handle, handle_len, &t);
+		/*
+		 * The truncation may legitimately fail, e.g. when the
+		 * destination is a device or the server refuses fsetstat.
+		 * This only matters if it leaves stale data from a previous,
+		 * longer file after the end of what was just written.
+		 */
+		if (sftp_fsetstat(conn, handle, handle_len, &t) != 0 &&
+		    (sftp_stat(conn, remote_path, 1, &c) != 0 ||
+		    (c.flags & SSH2_FILEXFER_ATTR_SIZE) == 0 ||
+		    c.size > highwater)) {
+			error("truncate remote \"%s\" failed", remote_path);
+			status = SSH2_FX_FAILURE;
+		}
 	}
 
 	if (close(local_fd) == -1) {
@@ -2245,8 +2267,9 @@ sftp_upload(struct sftp_conn *conn, const char *local_path,
 	}
 
 	/* Override umask and utimes if asked */
-	if (preserve_flag)
-		sftp_fsetstat(conn, handle, handle_len, &a);
+	if (preserve_flag &&
+	    sftp_fsetstat(conn, handle, handle_len, &a) != 0)
+		status = SSH2_FX_FAILURE;
 
 	if (fsync_flag)
 		(void)sftp_fsync(conn, handle, handle_len);
@@ -2724,8 +2747,9 @@ sftp_crossload(struct sftp_conn *from, struct sftp_conn *to,
 			status = SSH2_FX_OK;
 		if (to_handle != NULL) {
 			/* Need to resend utimes after write */
-			if (preserve_flag)
-				sftp_fsetstat(to, to_handle, to_handle_len, a);
+			if (preserve_flag && sftp_fsetstat(to, to_handle,
+			    to_handle_len, a) != 0)
+				status = SSH2_FX_FAILURE;
 			sftp_close(to, to_handle, to_handle_len);
 		}
 	}

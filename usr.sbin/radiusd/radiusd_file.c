@@ -1,4 +1,4 @@
-/*	$OpenBSD: radiusd_file.c,v 1.10 2026/09/06 18:59:22 deraadt Exp $	*/
+/*	$OpenBSD: radiusd_file.c,v 1.16 2026/11/30 12:15:45 yasuoka Exp $	*/
 
 /*
  * Copyright (c) 2024 YASUOKA Masahiko <yasuoka@yasuoka.net>
@@ -144,6 +144,9 @@ main(int argc, char *argv[])
 		err(EXIT_FAILURE, "Receieved IMSG_RADIUSD_FILE_PARAMS "
 		    "message is wrong size");
 	paramsp = imsg.data;
+	if (memchr(paramsp->path, '\0', sizeof(paramsp->path)) == NULL)
+		err(EXIT_FAILURE, "Receieved IMSG_RADIUSD_FILE_PARAMS "
+		    "path is not null terminated");
 	if (paramsp->path[0] != '\0') {
 		strlcpy(pathdb, paramsp->path, sizeof(pathdb));
 		strlcat(pathdb, ".db", sizeof(pathdb));
@@ -190,7 +193,7 @@ parent_dispatch_main(struct module_file_params *params, struct imsgbuf *ibuf,
 {
 	size_t				 datalen, entsz, passz;
 	const char			*username;
-	char				*buf, *db[2], *str;
+	char				*buf = NULL, *db[2], *str = NULL;
 	int				 ret;
 	struct module_file_userinfo	*ent;
 
@@ -227,8 +230,12 @@ parent_dispatch_main(struct module_file_params *params, struct imsgbuf *ibuf,
 		freezero(ent, entsz);
 		break;
 	}
+	free(str);
+	free(buf);
 	return;
  on_error:
+	free(str);
+	free(buf);
 	imsg_compose(ibuf, IMSG_RADIUSD_FILE_NG, 0, -1, -1, NULL, 0);
 }
 
@@ -356,21 +363,28 @@ module_file_access_request(void *ctx, u_int query_id, const u_char *pkt,
 
 	if ((radpkt = radius_convert_packet(pkt, pktlen)) == NULL) {
 		log_warn("%s: radius_convert_packet()", __func__);
-		goto out;
+		goto on_fail;
 	}
-	radius_get_string_attr(radpkt, RADIUS_TYPE_USER_NAME, username,
-	    sizeof(username));
+	if (radius_get_string_attr(radpkt, RADIUS_TYPE_USER_NAME, username,
+	    sizeof(username)) != 0)
+		username[0] = '\0';
 
-	imsg_compose(&self->ibuf, IMSG_RADIUSD_FILE_USERINFO, 0, -1, -1,
-	    username, strlen(username) + 1);
-	imsgbuf_flush(&self->ibuf);
+	if (imsg_compose(&self->ibuf, IMSG_RADIUSD_FILE_USERINFO, 0, -1, -1,
+	    username, strlen(username) + 1) == -1) {
+		log_warn("%s: imsg_compose()", __func__);
+		goto on_fail;
+	}
+	if (imsgbuf_flush(&self->ibuf) == -1) {
+		log_warn("%s: imsgbuf_flush()", __func__);
+		goto on_fail;
+	}
 	if (imsgbuf_read(&self->ibuf) != 1) {
 		log_warn("%s: imsgbuf_read()", __func__);
-		goto out;
+		goto on_fail;
 	}
 	if (imsgbuf_get(&self->ibuf, &imsg) <= 0) {
 		log_warn("%s: imsgbuf_get()", __func__);
-		goto out;
+		goto on_fail;
 	}
 
 	datalen = imsg_get_len(&imsg);
@@ -379,7 +393,7 @@ module_file_access_request(void *ctx, u_int query_id, const u_char *pkt,
 		    password[0])) {
 			log_warn("%s: received IMSG_RADIUSD_FILE_USERINFO is "
 			    "invalid", __func__);
-			goto out;
+			goto on_fail;
 		}
 		ent = imsg.data;
 		if (radius_has_attr(radpkt, RADIUS_TYPE_USER_PASSWORD))
@@ -393,6 +407,9 @@ module_file_access_request(void *ctx, u_int query_id, const u_char *pkt,
 			auth_reject(self, query_id, radpkt, username, ent);
 	} else
 		auth_reject(self, query_id, radpkt, username, NULL);
+	goto out;
+ on_fail:
+	module_accsreq_aborted(self->base, query_id);
  out:
 	if (radpkt != NULL)
 		radius_delete_packet(radpkt);
@@ -411,6 +428,7 @@ auth_pap(struct module_file *self, u_int q_id, RADIUS_PACKET *radpkt,
 	if (radius_get_string_attr(radpkt, RADIUS_TYPE_USER_PASSWORD, pass,
 	    sizeof(pass)) != 0) {
 		log_warnx("%s: radius_get_string_attr", __func__);
+		module_accsreq_aborted(self->base, q_id);
 		return;
 	}
 	ret = strcmp(ent->password, pass);
@@ -421,6 +439,7 @@ auth_pap(struct module_file *self, u_int q_id, RADIUS_PACKET *radpkt,
 	    RADIUS_CODE_ACCESS_ACCEPT : RADIUS_CODE_ACCESS_REJECT, radpkt))
 	    == NULL) {
 		log_warn("%s: radius_new_response_packet()", __func__);
+		module_accsreq_aborted(self->base, q_id);
 		return;
 	}
 	module_accsreq_answer(self->base, q_id,
@@ -440,15 +459,18 @@ auth_md5chap(struct module_file *self, u_int q_id, RADIUS_PACKET *radpkt,
 
 	attrlen = sizeof(idpass);
 	if (radius_get_raw_attr(radpkt, RADIUS_TYPE_CHAP_PASSWORD, idpass,
-	    &attrlen) != 0) {
-		log_warnx("%s: radius_get_string_attr", __func__);
+	    &attrlen) != 0 || attrlen != sizeof(idpass)) {
+		log_warnx("q=%u CHAP-Password is missing or has wrong length",
+		    q_id);
+		module_accsreq_aborted(self->base, q_id);
 		return;
 	}
 	challlen = sizeof(chall);
 	if (radius_get_raw_attr(radpkt, RADIUS_TYPE_CHAP_CHALLENGE, chall,
 	    &challlen) != 0) {
-		log_warnx("%s: radius_get_string_attr", __func__);
-		return;
+		/* RFC 2865 section 5.3: use the Request Authenticator. */
+		radius_get_authenticator(radpkt, chall);
+		challlen = 16;
 	}
 	MD5Init(&md5);
 	MD5Update(&md5, idpass, 1);
@@ -463,6 +485,7 @@ auth_md5chap(struct module_file *self, u_int q_id, RADIUS_PACKET *radpkt,
 	    RADIUS_CODE_ACCESS_ACCEPT : RADIUS_CODE_ACCESS_REJECT, radpkt))
 	    == NULL) {
 		log_warn("%s: radius_new_response_packet()", __func__);
+		module_accsreq_aborted(self->base, q_id);
 		return;
 	}
 	module_accsreq_answer(self->base, q_id,
@@ -502,13 +525,15 @@ auth_mschapv2(struct module_file *self, u_int q_id, RADIUS_PACKET *radpkt,
 
 	attrlen = sizeof(chall);
 	if (radius_get_vs_raw_attr(radpkt, RADIUS_VENDOR_MICROSOFT,
-	    RADIUS_VTYPE_MS_CHAP_CHALLENGE, chall, &attrlen) != 0) {
+	    RADIUS_VTYPE_MS_CHAP_CHALLENGE, chall, &attrlen) != 0 ||
+	    attrlen != sizeof(chall)) {
 		log_info("q=%u failed to retribute MS-CHAP-Challenge", q_id);
 		goto on_error;
 	}
 	attrlen = sizeof(resp);
 	if (radius_get_vs_raw_attr(radpkt, RADIUS_VENDOR_MICROSOFT,
-	    RADIUS_VTYPE_MS_CHAP2_RESPONSE, &resp, &attrlen) != 0) {
+	    RADIUS_VTYPE_MS_CHAP2_RESPONSE, &resp, &attrlen) != 0 ||
+	    attrlen != sizeof(resp)) {
 		log_info("q=%u failed to retribute MS-CHAP2-Response", q_id);
 		goto on_error;
 	}
@@ -585,7 +610,10 @@ auth_mschapv2(struct module_file *self, u_int q_id, RADIUS_PACKET *radpkt,
 
 	module_accsreq_answer(self->base, q_id,
 	    radius_get_data(respkt), radius_get_length(respkt));
+	goto out;
  on_error:
+	module_accsreq_aborted(self->base, q_id);
+ out:
 	/* bzero password */
 	explicit_bzero(ent->password, strlen(ent->password));
 	if (pass != NULL)
@@ -609,6 +637,7 @@ auth_reject(struct module_file *self, u_int q_id, RADIUS_PACKET *radpkt,
 	if ((respkt = radius_new_response_packet(RADIUS_CODE_ACCESS_REJECT,
 	    radpkt)) == NULL) {
 		log_warn("%s: radius_new_response_packet()", __func__);
+		module_accsreq_aborted(self->base, q_id);
 		return;
 	}
 	module_accsreq_answer(self->base, q_id,

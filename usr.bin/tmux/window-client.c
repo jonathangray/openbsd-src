@@ -1,4 +1,4 @@
-/* $OpenBSD: window-client.c,v 1.54 2026/11/26 13:38:39 nicm Exp $ */
+/* $OpenBSD: window-client.c,v 1.56 2026/11/28 09:21:28 nicm Exp $ */
 
 /*
  * Copyright (c) 2017 Nicholas Marriott <nicholas.marriott@gmail.com>

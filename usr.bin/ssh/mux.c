@@ -1,4 +1,4 @@
-/* $OpenBSD: mux.c,v 1.120 2026/11/25 07:37:15 djm Exp $ */
+/* $OpenBSD: mux.c,v 1.123 2026/11/29 05:37:46 djm Exp $ */
 /*
  * Copyright (c) 2002-2008 Damien Miller <djm@openbsd.org>
  *
@@ -104,6 +104,8 @@ static Channel *mux_listener_channel = NULL;
 
 struct mux_master_state {
 	int hello_rcvd;
+	int exitval_seen;
+	u_int exitval;
 };
 
 /* mux protocol messages */
@@ -185,6 +187,9 @@ static void
 mux_master_session_cleanup_cb(struct ssh *ssh, int cid, int force, void *unused)
 {
 	Channel *cc, *c = channel_by_id(ssh, cid);
+	struct mux_master_state *state;
+	struct sshbuf *m;
+	int r;
 
 	debug3_f("entering for channel %d", cid);
 	if (c == NULL)
@@ -193,6 +198,24 @@ mux_master_session_cleanup_cb(struct ssh *ssh, int cid, int force, void *unused)
 		if ((cc = channel_by_id(ssh, c->ctl_chan)) == NULL)
 			fatal_f("channel %d missing control channel %d",
 			    c->self, c->ctl_chan);
+		/*
+		 * Now that the session has closed, pass on any exit status
+		 * received for it. A forced close discarded its output, so
+		 * report nothing in that case.
+		 */
+		state = (struct mux_master_state *)cc->mux_ctx;
+		if (!force && state != NULL && state->exitval_seen) {
+			debug3_f("channel %d: exit message, exitval %u",
+			    c->self, state->exitval);
+			if ((m = sshbuf_new()) == NULL)
+				fatal_f("sshbuf_new");
+			if ((r = sshbuf_put_u32(m, MUX_S_EXIT_MESSAGE)) != 0 ||
+			    (r = sshbuf_put_u32(m, c->self)) != 0 ||
+			    (r = sshbuf_put_u32(m, state->exitval)) != 0 ||
+			    (r = sshbuf_put_stringb(cc->output, m)) != 0)
+				fatal_fr(r, "reply");
+			sshbuf_free(m);
+		}
 		c->ctl_chan = -1;
 		cc->ctl_child_id = 0;
 		cc->have_ctl_child_id = 0;
@@ -522,8 +545,10 @@ mux_master_process_ext_info(struct ssh *ssh, u_int rid,
 
 	debug2_f("channel %d: info request", c->self);
 
-	if ((r = sshbuf_get_cstring(m, &name, NULL)) != 0)
-		fatal_fr(r, "parse");
+	if ((r = sshbuf_get_cstring(m, &name, NULL)) != 0) {
+		error_fr(r, "parse");
+		return -1;
+	}
 
 	if (strcmp(name, "connection") == 0) {
 		if ((msg = connection_info_message(ssh)) == NULL)
@@ -771,9 +796,6 @@ mux_master_process_open_fwd(struct ssh *ssh, u_int rid,
 	else
 		fwd.connect_host = connect_addr;
 
-	debug2_f("channel %d: request %s", c->self,
-	    (fwd_desc = format_forward(ftype, &fwd)));
-
 	if (ftype != MUX_FWD_LOCAL && ftype != MUX_FWD_REMOTE &&
 	    ftype != MUX_FWD_DYNAMIC) {
 		logit_f("invalid forwarding type %u", ftype);
@@ -784,6 +806,10 @@ mux_master_process_open_fwd(struct ssh *ssh, u_int rid,
 		    "Invalid forwarding request");
 		return 0;
 	}
+
+	debug2_f("channel %d: request %s", c->self,
+	    (fwd_desc = format_forward(ftype, &fwd)));
+
 	if (ftype == MUX_FWD_DYNAMIC && fwd.listen_path) {
 		logit_f("streamlocal and dynamic forwards "
 		    "are mutually exclusive");
@@ -945,6 +971,14 @@ mux_master_process_close_fwd(struct ssh *ssh, u_int rid,
 		fwd.connect_path = connect_addr;
 	else
 		fwd.connect_host = connect_addr;
+
+	if (ftype != MUX_FWD_LOCAL && ftype != MUX_FWD_REMOTE &&
+	    ftype != MUX_FWD_DYNAMIC) {
+		logit_f("invalid forwarding type %u", ftype);
+		reply_error(reply, MUX_S_FAILURE, rid,
+		    "Invalid forwarding request");
+		goto out;
+	}
 
 	debug2_f("channel %d: request cancel %s", c->self,
 	    (fwd_desc = format_forward(ftype, &fwd)));
@@ -1192,6 +1226,14 @@ mux_master_process_proxy(struct ssh *ssh, u_int rid,
 
 	debug_f("channel %d: proxy request", c->self);
 
+	if (hostkey_untrusted) {
+		logit_f("refusing multiplex proxy: host key is not trusted");
+		reply_error(reply, MUX_S_PERMISSION_DENIED, rid,
+		    "Multiplex proxy is disabled to avoid "
+		    "man-in-the-middle attacks");
+		return 0;
+	}
+
 	if (options.control_master == SSHCTL_MASTER_ASK ||
 	    options.control_master == SSHCTL_MASTER_AUTO_ASK) {
 		if (!ask_permission("Allow multiplex proxy connection?")) {
@@ -1290,27 +1332,27 @@ mux_master_read_cb(struct ssh *ssh, Channel *c)
 	return ret;
 }
 
+/*
+ * Record the exit status of a mux client's session. The server may send it
+ * ahead of the remainder of the session's output, so it is not passed on to
+ * the client until the session channel has closed (see
+ * mux_master_session_cleanup_cb); a client whose session was cut short by
+ * loss of the connection must not see it.
+ */
 void
 mux_exit_message(struct ssh *ssh, Channel *c, int exitval)
 {
-	struct sshbuf *m;
+	struct mux_master_state *state;
 	Channel *mux_chan;
-	int r;
 
 	debug3_f("channel %d: exit message, exitval %d", c->self, exitval);
 
 	if ((mux_chan = channel_by_id(ssh, c->ctl_chan)) == NULL)
 		fatal_f("channel %d missing mux %d", c->self, c->ctl_chan);
-
-	/* Append exit message packet to control socket output queue */
-	if ((m = sshbuf_new()) == NULL)
-		fatal_f("sshbuf_new");
-	if ((r = sshbuf_put_u32(m, MUX_S_EXIT_MESSAGE)) != 0 ||
-	    (r = sshbuf_put_u32(m, c->self)) != 0 ||
-	    (r = sshbuf_put_u32(m, exitval)) != 0 ||
-	    (r = sshbuf_put_stringb(mux_chan->output, m)) != 0)
-		fatal_fr(r, "reply");
-	sshbuf_free(m);
+	if ((state = (struct mux_master_state *)mux_chan->mux_ctx) == NULL)
+		fatal_f("channel %d: mux_ctx == NULL", mux_chan->self);
+	state->exitval = exitval;
+	state->exitval_seen = 1;
 }
 
 void

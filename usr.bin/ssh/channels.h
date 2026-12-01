@@ -1,4 +1,4 @@
-/* $OpenBSD: channels.h,v 1.172 2026/10/30 05:16:48 djm Exp $ */
+/* $OpenBSD: channels.h,v 1.176 2026/11/28 02:23:05 djm Exp $ */
 
 /*
  * Author: Tatu Ylonen <ylo@cs.hut.fi>
@@ -119,7 +119,7 @@ typedef int mux_callback_fn(struct ssh *, struct Channel *);
  * because we use local channel ID -1 for housekeeping. Remote channels have
  * a dedicated "have_remote_id" flag to indicate their validity.
  */
-
+#define CHANNEL_ENTRY_NPOLLFD	5 /* r/w/e/sock/resolver */
 struct Channel {
 	int     type;		/* channel type/state */
 
@@ -136,7 +136,7 @@ struct Channel {
 	int     sock;		/* sock fd */
 	u_int	io_want;	/* bitmask of SSH_CHAN_IO_* */
 	u_int	io_ready;	/* bitmask of SSH_CHAN_IO_* */
-	int	pfds[4];	/* pollfd entries for rfd/wfd/efd/sock */
+	int	pfds[CHANNEL_ENTRY_NPOLLFD];
 	int     ctl_chan;	/* control channel (multiplexed connections) */
 	uint32_t ctl_child_id;	/* child session for mux controllers */
 	int	have_ctl_child_id;/* non-zero if ctl_child_id is valid */
@@ -162,6 +162,8 @@ struct Channel {
 		/* path for unix domain sockets, or host name for forwards */
 	int     listening_port;	/* port being listened for forwards */
 	char   *listening_addr;	/* addr being listened for forwards */
+	dev_t   listening_dev;	/* identity of the socket file created for */
+	ino_t   listening_ino;	/* a unix domain listener, for later removal */
 	int     host_port;	/* remote port to connect for forwards */
 	char   *remote_name;	/* remote hostname */
 
@@ -252,6 +254,9 @@ struct Channel {
 #define SSH_CHAN_IO_SOCK_R		0x10
 #define SSH_CHAN_IO_SOCK_W		0x20
 #define SSH_CHAN_IO_SOCK		(SSH_CHAN_IO_SOCK_R|SSH_CHAN_IO_SOCK_W)
+#define SSH_CHAN_IO_RESOLVE_R		0x40
+#define SSH_CHAN_IO_RESOLVE_W		0x80
+#define SSH_CHAN_IO_RESOLVE		(SSH_CHAN_IO_RESOLVE_R|SSH_CHAN_IO_RESOLVE_W)
 
 /* Read buffer size */
 #define CHAN_RBUF	(16*1024)
@@ -348,6 +353,7 @@ const char *channel_format_extended_usage(const Channel *);
 char	*channel_open_message(struct ssh *);
 void	 channel_report_open(struct ssh *, int);
 int	 channel_find_open(struct ssh *);
+int	 channel_output_closed(struct ssh *, int);
 
 /* tcp forwarding */
 struct Forward;
@@ -378,6 +384,8 @@ int	 channel_cancel_rport_listener(struct ssh *, struct Forward *);
 int	 channel_cancel_lport_listener(struct ssh *, struct Forward *,
 	    int, struct ForwardOptions *);
 int	 permitopen_port(const char *);
+
+int	 channel_fwd_fd(int);
 
 /* x11 forwarding */
 

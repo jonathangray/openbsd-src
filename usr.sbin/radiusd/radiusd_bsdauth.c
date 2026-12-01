@@ -1,4 +1,4 @@
-/*	$OpenBSD: radiusd_bsdauth.c,v 1.22 2026/09/06 18:59:22 deraadt Exp $	*/
+/*	$OpenBSD: radiusd_bsdauth.c,v 1.25 2026/11/30 14:07:27 yasuoka Exp $	*/
 
 /*
  * Copyright (c) 2015 YASUOKA Masahiko <yasuoka@yasuoka.net>
@@ -145,12 +145,10 @@ main(int argc, char *argv[])
 				}
 				args = (struct auth_usercheck_args *)imsg.data;
 
-				if (datalen < sizeof(struct auth_usercheck_args)
-				    + args->userlen + args->passlen) {
-					syslog(LOG_ERR, "Short message");
-					break;
-				}
-				if (args->userlen < 1 || args->passlen < 1) {
+				if (args->userlen < 1 || args->passlen < 1 ||
+				    args->userlen > datalen - sizeof(*args) ||
+				    args->passlen > datalen - sizeof(*args) -
+				    args->userlen) {
 					syslog(LOG_ERR, "Broken message");
 					break;
 				}
@@ -185,13 +183,10 @@ main(int argc, char *argv[])
 					break;
 				}
 				args = (struct auth_groupcheck_args *)imsg.data;
-				if (datalen <
-				    sizeof(struct auth_groupcheck_args) +
-				    args->userlen + args->grouplen) {
-					syslog(LOG_ERR, "Short message");
-					break;
-				}
-				if (args->userlen < 1 || args->grouplen < 1) {
+				if (args->userlen < 1 || args->grouplen < 1 ||
+				    args->userlen > datalen - sizeof(*args) ||
+				    args->grouplen > datalen - sizeof(*args) -
+				    args->userlen) {
 					syslog(LOG_ERR, "Broken message");
 					break;
 				}
@@ -356,8 +351,11 @@ module_bsdauth_userpass(void *ctx, u_int q_id, const char *user,
 	iov[2].iov_base = (char *)pass;
 	iov[2].iov_len = usercheck.passlen;
 
-	imsg_composev(&module->ibuf, IMSG_BSDAUTH_USERCHECK, 0, 0, -1, iov, 3);
-	imsgbuf_flush(&module->ibuf);
+	if (imsg_composev(&module->ibuf, IMSG_BSDAUTH_USERCHECK, 0, 0, -1,
+	    iov, 3) == -1)
+		fatal("imsg_composev() failed in module_bsdauth_userpass()");
+	if (imsgbuf_flush(&module->ibuf) == -1)
+		fatal("imsgbuf_flush() failed in module_bsdauth_userpass()");
 	if (imsgbuf_read(&module->ibuf) != 1)
 		fatal("imsgbuf_read() failed in module_bsdauth_userpass()");
 	if (imsgbuf_get(&module->ibuf, &imsg) <= 0)
@@ -380,12 +378,17 @@ module_bsdauth_userpass(void *ctx, u_int q_id, const char *user,
 			iov[1].iov_len = groupcheck.userlen;
 			iov[2].iov_base = (char *)group;
 			iov[2].iov_len = groupcheck.grouplen;
-			imsg_composev(&module->ibuf, IMSG_BSDAUTH_GROUPCHECK,
-			    0, 0, -1, iov, 3);
-			imsgbuf_flush(&module->ibuf);
+			if (imsg_composev(&module->ibuf,
+			    IMSG_BSDAUTH_GROUPCHECK, 0, 0, -1, iov, 3) == -1)
+				fatal("imsg_composev() failed in "
+				    "module_bsdauth_userpass()");
+			if (imsgbuf_flush(&module->ibuf) == -1)
+				fatal("imsgbuf_flush() failed in "
+				    "module_bsdauth_userpass()");
 			if (imsgbuf_read(&module->ibuf) != 1)
 				fatal("imsgbuf_read() failed in "
 				    "module_bsdauth_userpass()");
+			imsg_free(&imsg);
 			if (imsgbuf_get(&module->ibuf, &imsg) <= 0)
 				fatal("imsgbuf_get() failed in "
 				    "module_bsdauth_userpass()");

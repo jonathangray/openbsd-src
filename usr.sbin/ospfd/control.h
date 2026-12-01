@@ -1,4 +1,4 @@
-/*	$OpenBSD: control.h,v 1.9 2021/01/19 09:33:38 claudio Exp $ */
+/*	$OpenBSD: control.h,v 1.11 2026/11/30 09:48:21 claudio Exp $ */
 
 /*
  * Copyright (c) 2003, 2004 Henning Brauer <henning@openbsd.org>
@@ -24,15 +24,14 @@
 #include <event.h>
 
 struct ctl_conn {
-	TAILQ_ENTRY(ctl_conn)	entry;
-	struct imsgev		iev;
+	TAILQ_ENTRY(ctl_conn)	 entry;
+	struct imsgbuf		*imsgbuf;
 };
 
 int	control_check(char *);
 int	control_init(char *);
 int	control_listen(int);
 void	control_accept(int, short, void *);
-void	control_dispatch_imsg(int, short, void *);
 int	control_imsg_relay(struct imsg *);
 void	control_cleanup(void);
 
