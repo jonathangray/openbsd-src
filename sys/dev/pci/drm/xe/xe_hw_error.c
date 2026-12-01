@@ -54,14 +54,11 @@ static bool fault_inject_csc_hw_error(void)
 
 static void csc_hw_error_work(struct work_struct *work)
 {
-	STUB();
-#ifdef notyet
 	struct xe_tile *tile = container_of(work, typeof(*tile), csc_hw_error_work);
 	struct xe_device *xe = tile_to_xe(tile);
 
 	guard(xe_pm_runtime)(xe);
 	xe_survivability_mode_runtime_enable(xe);
-#endif
 }
 
 static void csc_hw_error_handler(struct xe_tile *tile, const enum hardware_error hw_err)

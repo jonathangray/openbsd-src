@@ -363,10 +363,7 @@ static void ggtt_node_remove_work_func(struct work_struct *work)
 						 delayed_removal_work);
 	struct xe_device *xe = tile_to_xe(node->ggtt->tile);
 
-	STUB();
-#ifdef notyet
 	guard(xe_pm_runtime)(xe);
-#endif
 	ggtt_node_remove(node);
 }
 
