@@ -166,7 +166,7 @@ static void log_survivability_info(struct pci_dev *pdev)
 		 survivability->boot_status);
 	for (id = 0; id < MAX_SCRATCH_REG; id++) {
 		if (info[id])
-			dev_info(&pdev->dev, "%s: 0x%x\n", reg_map[id], info[id]);
+			dev_info(dev, "%s: 0x%x\n", reg_map[id], info[id]);
 	}
 }
 
@@ -228,8 +228,6 @@ static void xe_survivability_mode_fini(void *arg)
 	device_remove_file(dev, &dev_attr_survivability_mode);
 }
 
-#endif
-
 static umode_t survivability_info_attrs_visible(struct kobject *kobj, struct attribute *attr,
 						int idx)
 {
@@ -262,6 +260,8 @@ static const struct attribute_group survivability_info_group = {
 	.is_visible = survivability_info_attrs_visible,
 };
 
+#endif
+
 static int create_survivability_sysfs(struct pci_dev *pdev)
 {
 	STUB();
@@ -271,7 +271,6 @@ static int create_survivability_sysfs(struct pci_dev *pdev)
 	struct xe_device *xe = pdev_to_xe_device(pdev);
 	int ret;
 
-	/* create survivability mode sysfs */
 	ret = device_create_file(dev, &dev_attr_survivability_mode);
 	if (ret) {
 		dev_warn(dev, "Failed to create survivability sysfs files\n");

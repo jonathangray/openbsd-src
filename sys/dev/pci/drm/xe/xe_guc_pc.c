@@ -1173,6 +1173,9 @@ void xe_guc_pc_get_power_profile(struct xe_guc_pc *pc, char *profile)
 
 int xe_guc_pc_set_power_profile(struct xe_guc_pc *pc, const char *buf)
 {
+	STUB();
+	return -ENOSYS;
+#ifdef notyet
 	int ret = 0;
 	u32 val;
 
@@ -1196,6 +1199,7 @@ int xe_guc_pc_set_power_profile(struct xe_guc_pc *pc, const char *buf)
 		pc->power_profile = val;
 
 	return ret;
+#endif
 }
 
 static int pc_action_set_dcc(struct xe_guc_pc *pc, bool enable)
