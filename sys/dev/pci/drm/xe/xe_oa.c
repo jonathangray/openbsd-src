@@ -2821,7 +2821,7 @@ static void xe_oa_fini(void *arg)
 int xe_oa_init(struct xe_device *xe)
 {
 	STUB();
-	return -ENOSYS;
+	return 0;
 #ifdef notyet
 	struct xe_oa *oa = &xe->oa;
 	int ret;
