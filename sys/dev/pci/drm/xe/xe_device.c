@@ -77,14 +77,15 @@
 
 static int xe_file_open(struct drm_device *dev, struct drm_file *file)
 {
-	STUB();
-	return -ENOSYS;
-#ifdef notyet
 	struct xe_device *xe = to_xe_device(dev);
 	struct xe_drm_client *client;
 	struct xe_file *xef;
 	int ret = -ENOMEM;
+#ifdef __linux__
 	struct task_struct *task = NULL;
+#else
+	struct proc *task = NULL;
+#endif
 
 	xef = kzalloc(sizeof(*xef), GFP_KERNEL);
 	if (!xef)
@@ -109,15 +110,17 @@ static int xe_file_open(struct drm_device *dev, struct drm_file *file)
 	file->driver_priv = xef;
 	kref_init(&xef->refcount);
 
+	STUB();
+#ifdef notyet
 	task = get_pid_task(rcu_access_pointer(file->pid), PIDTYPE_PID);
 	if (task) {
 		xef->process_name = kstrdup(task->comm, GFP_KERNEL);
 		xef->pid = task->pid;
 		put_task_struct(task);
 	}
+#endif
 
 	return 0;
-#endif
 }
 
 static void xe_file_destroy(struct kref *ref)
