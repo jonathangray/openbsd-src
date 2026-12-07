@@ -243,6 +243,7 @@ ALLOW_ERROR_INJECTION(xe_sync_entry_parse, ERRNO);
 
 int xe_sync_entry_add_deps(struct xe_sync_entry *sync, struct xe_sched_job *job)
 {
+#ifdef notyet
 	struct dma_fence_unwrap iter;
 	struct dma_fence *fence;
 	int err = 0;
@@ -272,6 +273,13 @@ int xe_sync_entry_add_deps(struct xe_sync_entry *sync, struct xe_sched_job *job)
 	}
 
 	return err;
+#else
+	if (sync->fence)
+		return  drm_sched_job_add_dependency(&job->drm,
+			dma_fence_get(sync->fence));
+
+	return 0;
+#endif
 }
 
 void xe_sync_entry_signal(struct xe_sync_entry *sync, struct dma_fence *fence)
