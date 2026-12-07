@@ -1,4 +1,4 @@
-#	$OpenBSD: Makefile.inc,v 1.108 2026/11/27 18:15:18 djm Exp $
+#	$OpenBSD: Makefile.inc,v 1.110 2026/12/05 12:43:57 naddy Exp $
 
 .include <bsd.own.mk>
 
@@ -101,6 +101,9 @@ SRCS_KEY+=	ssh-ed25519.c
 SRCS_KEY+=	ssh-ed25519-sk.c
 SRCS_KEY+=	libcrux-mlkem-mldsa.c
 SRCS_KEY+=	ssh-mldsa-eddsa.c
+.if (${OPENSSL:L} == "yes")
+SRCS_KEY+=	ssh-mldsa-ecdsa.c
+.endif
 SRCS_KEY+=	ssherr-libcrypto.c
 
 .if (${OPENSSL:L} == "yes")

@@ -1,4 +1,4 @@
-/*	$OpenBSD: output-json.c,v 1.67 2026/10/31 16:21:26 job Exp $ */
+/*	$OpenBSD: output-json.c,v 1.69 2026/12/06 19:22:36 job Exp $ */
 /*
  * Copyright (c) 2019 Claudio Jeker <claudio@openbsd.org>
  *
@@ -52,11 +52,6 @@ outputheader_json(struct validation_data *vd, struct stats *st)
 	json_do_int("roas", st->repo_tal_stats.roas);
 	json_do_int("failedroas", st->repo_tal_stats.roas_fail);
 	json_do_int("invalidroas", st->repo_tal_stats.roas_invalid);
-	if (experimental) {
-		json_do_int("spls", st->repo_tal_stats.spls);
-		json_do_int("failedspls", st->repo_tal_stats.spls_fail);
-		json_do_int("invalidspls", st->repo_tal_stats.spls_invalid);
-	}
 	json_do_int("aspas", st->repo_tal_stats.aspas);
 	json_do_int("failedaspas", st->repo_tal_stats.aspas_fail);
 	json_do_int("invalidaspas", st->repo_tal_stats.aspas_invalid);
@@ -67,7 +62,6 @@ outputheader_json(struct validation_data *vd, struct stats *st)
 	json_do_int("deferredcas", st->repo_tal_stats.certs_nonfunc_deferred);
 	json_do_int("unconfirmedcas", st->repo_tal_stats.certs_unconfirmed);
 	json_do_int("badcas", st->repo_tal_stats.certs_bad);
-	json_do_int("taks", st->repo_tal_stats.taks);
 	json_do_int("tals", st->tals);
 	json_do_int("invalidtals", talsz - st->tals);
 
@@ -82,8 +76,6 @@ outputheader_json(struct validation_data *vd, struct stats *st)
 	json_do_int("repositories", st->repos);
 	json_do_int("vrps", st->repo_tal_stats.vrps);
 	json_do_int("uniquevrps", st->repo_tal_stats.vrps_uniqs);
-	json_do_int("vsps", st->repo_tal_stats.vsps);
-	json_do_int("uniquevsps", st->repo_tal_stats.vsps_uniqs);
 	json_do_int("vaps", st->repo_tal_stats.vaps);
 	json_do_int("uniquevaps", st->repo_tal_stats.vaps_uniqs);
 	json_do_int("cachedir_new_files", st->repo_stats.new_files);
@@ -124,31 +116,6 @@ output_aspa(struct vap_tree *vaps)
 	json_do_array("aspas");
 	RB_FOREACH(v, vap_tree, vaps)
 		print_vap(v);
-	json_do_end();
-}
-
-static void
-output_spl(struct vsp_tree *vsps)
-{
-	struct vsp	*vsp;
-	char		 buf[64];
-	size_t		 i;
-
-	json_do_array("signedprefixlists");
-	RB_FOREACH(vsp, vsp_tree, vsps) {
-		json_do_object("vsp", 1);
-		json_do_uint("origin_as", vsp->asid);
-		json_do_array("prefixes");
-		for (i = 0; i < vsp->num_prefixes; i++) {
-			ip_addr_print(&vsp->prefixes[i].prefix,
-			    vsp->prefixes[i].afi, buf, sizeof(buf));
-			json_do_string("prefix", buf);
-		}
-		json_do_end();
-		json_do_int("expires", vsp->expires);
-		json_do_string("ta", taldescs[vsp->talid]);
-		json_do_end();
-	}
 	json_do_end();
 }
 
@@ -213,9 +180,6 @@ output_json(FILE *out, struct validation_data *vd, struct stats *st)
 
 	if (!excludeaspa)
 		output_aspa(&vd->vaps);
-
-	if (experimental)
-		output_spl(&vd->vsps);
 
 	return json_do_finish();
 }

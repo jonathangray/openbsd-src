@@ -1,4 +1,4 @@
-/*	$OpenBSD: gencode.c,v 1.69 2025/10/30 04:20:05 dlg Exp $	*/
+/*	$OpenBSD: gencode.c,v 1.71 2026/12/03 12:17:04 claudio Exp $	*/
 
 /*
  * Copyright (c) 1990, 1991, 1992, 1993, 1994, 1995, 1996, 1997, 1998
@@ -68,13 +68,6 @@ static pcap_t *bpf_pcap;
 /* Hack for updating VLAN offsets. */
 static u_int	orig_linktype = -1, orig_nl = -1, orig_nl_nosnap = -1;
 static u_int	mpls_stack = 0;
-
-/* XXX */
-#ifdef PCAP_FDDIPAD
-int	pcap_fddipad = PCAP_FDDIPAD;
-#else
-int	pcap_fddipad;
-#endif
 
 __dead void
 bpf_error(const char *fmt, ...)
@@ -275,6 +268,7 @@ pcap_compile(pcap_t *p, struct bpf_program *program,
 	     const char *buf, int optimize, bpf_u_int32 mask)
 {
 	extern int n_errors;
+	struct bpf_insn *fcode;
 	int len;
 
 	no_optimize = 0;
@@ -305,7 +299,12 @@ pcap_compile(pcap_t *p, struct bpf_program *program,
 		    (root->s.code == (BPF_RET|BPF_K) && root->s.k == 0))
 			bpf_error("expression rejects all packets");
 	}
-	program->bf_insns = icode_to_fcode(root, &len);
+	fcode = icode_to_fcode(root, &len);
+
+	if (bpf_validate(fcode, len) == 0)
+		bpf_error("BPF program is not valid");
+
+	program->bf_insns = fcode;
 	program->bf_len = len;
 
 	freechunks();
@@ -322,6 +321,7 @@ pcap_compile_nopcap(int snaplen_arg, int linktype_arg,
 	     const char *buf, int optimize, bpf_u_int32 mask)
 {
 	extern int n_errors;
+	struct bpf_insn *fcode;
 	int len;
 
 	n_errors = 0;
@@ -353,7 +353,12 @@ pcap_compile_nopcap(int snaplen_arg, int linktype_arg,
 		    (root->s.code == (BPF_RET|BPF_K) && root->s.k == 0))
 			bpf_error("expression rejects all packets");
 	}
-	program->bf_insns = icode_to_fcode(root, &len);
+	fcode = icode_to_fcode(root, &len);
+
+	if (bpf_validate(fcode, len) == 0)
+		bpf_error("BPF program is not valid");
+
+	program->bf_insns = fcode;
 	program->bf_len = len;
 
 	freechunks();
@@ -709,13 +714,7 @@ init_linktype(int type)
 		 * out the encapsulated Ethernet type.
 		 */
 		off_linktype = 19;
-#ifdef PCAP_FDDIPAD
-		off_linktype += pcap_fddipad;
-#endif
 		off_nl = 21;
-#ifdef PCAP_FDDIPAD
-		off_nl += pcap_fddipad;
-#endif
 		return;
 
 	case DLT_IEEE802:
@@ -1094,18 +1093,10 @@ gen_fhostop(const u_char *eaddr, int dir)
 
 	switch (dir) {
 	case Q_SRC:
-#ifdef PCAP_FDDIPAD
-		return gen_bcmp(6 + 1 + pcap_fddipad, 6, eaddr);
-#else
 		return gen_bcmp(6 + 1, 6, eaddr);
-#endif
 
 	case Q_DST:
-#ifdef PCAP_FDDIPAD
-		return gen_bcmp(0 + 1 + pcap_fddipad, 6, eaddr);
-#else
 		return gen_bcmp(0 + 1, 6, eaddr);
-#endif
 
 	case Q_AND:
 		b0 = gen_fhostop(eaddr, Q_SRC);

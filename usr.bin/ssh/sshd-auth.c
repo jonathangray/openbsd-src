@@ -1,4 +1,4 @@
-/* $OpenBSD: sshd-auth.c,v 1.20 2026/09/16 00:29:44 djm Exp $ */
+/* $OpenBSD: sshd-auth.c,v 1.24 2026/12/06 01:24:14 djm Exp $ */
 /*
  * SSH2 implementation:
  * Privilege Separation:
@@ -237,7 +237,9 @@ list_hostkey_types(void)
 		case KEY_ECDSA:
 		case KEY_ED25519:
 		case KEY_MLDSA44_ED25519:
-		case KEY_ECDSA_SK:
+		case KEY_MLDSA87_P384:
+		case KEY_ECDSA_P256_SK:
+		case KEY_ECDSA_P384_SK:
 		case KEY_ED25519_SK:
 			append_hostkey_type(b, sshkey_ssh_name(key));
 			break;
@@ -257,7 +259,9 @@ list_hostkey_types(void)
 		case KEY_ECDSA_CERT:
 		case KEY_ED25519_CERT:
 		case KEY_MLDSA44_ED25519_CERT:
-		case KEY_ECDSA_SK_CERT:
+		case KEY_MLDSA87_P384_CERT:
+		case KEY_ECDSA_P256_SK_CERT:
+		case KEY_ECDSA_P384_SK_CERT:
 		case KEY_ED25519_SK_CERT:
 			append_hostkey_type(b, sshkey_ssh_name(key));
 			break;
@@ -282,7 +286,9 @@ get_hostkey_public_by_type(int type, int nid, struct ssh *ssh)
 		case KEY_ECDSA_CERT:
 		case KEY_ED25519_CERT:
 		case KEY_MLDSA44_ED25519_CERT:
-		case KEY_ECDSA_SK_CERT:
+		case KEY_MLDSA87_P384_CERT:
+		case KEY_ECDSA_P256_SK_CERT:
+		case KEY_ECDSA_P384_SK_CERT:
 		case KEY_ED25519_SK_CERT:
 			key = host_certificates[i];
 			break;
@@ -294,9 +300,11 @@ get_hostkey_public_by_type(int type, int nid, struct ssh *ssh)
 			continue;
 		switch (type) {
 		case KEY_ECDSA:
-		case KEY_ECDSA_SK:
+		case KEY_ECDSA_P256_SK:
+		case KEY_ECDSA_P384_SK:
 		case KEY_ECDSA_CERT:
-		case KEY_ECDSA_SK_CERT:
+		case KEY_ECDSA_P256_SK_CERT:
+		case KEY_ECDSA_P384_SK_CERT:
 			if (key->ecdsa_nid != nid)
 				continue;
 			/* FALLTHROUGH */
@@ -566,7 +574,8 @@ main(int ac, char **av)
 		sock_in = sock_out = dup(STDIN_FILENO);
 	}
 
-	if (stdfd_devnull(1, 1, 0) == -1)
+	/* Logging goes via monitor, but leave stderr around if debugging */
+	if (stdfd_devnull(1, 1, !debug_flag) == -1)
 		error("stdfd_devnull failed");
 	debug("network sockets: %d, %d", sock_in, sock_out);
 

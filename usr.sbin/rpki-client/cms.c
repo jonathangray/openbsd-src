@@ -1,4 +1,4 @@
-/*	$OpenBSD: cms.c,v 1.74 2026/11/03 14:33:14 tb Exp $ */
+/*	$OpenBSD: cms.c,v 1.76 2026/12/06 19:22:36 job Exp $ */
 
 /*
  * Copyright (c) 2026 Theo Buehler <tb@openbsd.org>
@@ -676,10 +676,6 @@ cms_object_from_rtype(const char *fn, enum rtype rtype)
 		return roa_obj();
 	case RTYPE_RSC:
 		return rsc_obj();
-	case RTYPE_SPL:
-		return spl_obj();
-	case RTYPE_TAK:
-		return tak_obj();
 	default:
 		errx(1, "%s: unsupported signed object", fn);
 	}
@@ -934,10 +930,6 @@ cms_rtype_from_der(const char *fn, const unsigned char *der, size_t len)
 		rtype = RTYPE_ROA;
 	else if (cbs_oid_value_matches_obj(&eContentType, rsc_oid))
 		rtype = RTYPE_RSC;
-	else if (cbs_oid_value_matches_obj(&eContentType, spl_oid))
-		rtype = RTYPE_SPL;
-	else if (cbs_oid_value_matches_obj(&eContentType, tak_oid))
-		rtype = RTYPE_TAK;
 
  out:
 	free(buf);

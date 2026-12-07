@@ -1,4 +1,4 @@
-/* $OpenBSD: tmux.h,v 1.1511 2026/11/30 07:35:19 nicm Exp $ */
+/* $OpenBSD: tmux.h,v 1.1515 2026/12/04 13:51:23 nicm Exp $ */
 
 /*
  * Copyright (c) 2007 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -713,6 +713,7 @@ enum tty_code_code {
 	TTYC_SMULX,
 	TTYC_SMXX,
 	TTYC_SPB,
+	TTYC_SPT,
 	TTYC_SXL,
 	TTYC_SS,
 	TTYC_SWD,
@@ -887,6 +888,7 @@ struct colour_palette {
 #define GRID_LINE_END_OUTPUT 0x80
 #define GRID_LINE_HYPERLINK 0x100
 #define GRID_LINE_END_OUTPUT_STATUS 0x200
+#define GRID_LINE_NEEDS_COMPACT 0x400
 
 /* All OSC 133 flags. */
 #define GRID_LINE_OSC133_FLAGS	  \
@@ -1578,6 +1580,7 @@ struct window {
 #define WINDOW_ZOOMED 0x8
 #define WINDOW_WASZOOMED 0x10
 #define WINDOW_RESIZE 0x20
+#define WINDOW_UPDATEPOINTER 0x40
 #define WINDOW_ALERTFLAGS (WINDOW_BELL|WINDOW_ACTIVITY|WINDOW_SILENCE)
 
 	int			 alerts_queued;
@@ -1957,6 +1960,7 @@ struct tty {
 	u_int		 mouse_last_x;
 	u_int		 mouse_last_y;
 	u_int		 mouse_last_b;
+	int		 mouse_last_modifiers; /* -1 if position is unknown */
 	int		 mouse_drag_flag;
 	int		 mouse_drag_status;
 	enum key_code_mouse_location mouse_drag_location;
@@ -1965,6 +1969,7 @@ struct tty {
 	int		 mouse_scrolling_flag;
 	int		 mouse_slider_mpos;
 	int              mouse_last_pane;
+	char		*pointer;
 	void		(*mouse_drag_update)(struct client *,
 			    struct mouse_event *);
 	void		(*mouse_drag_release)(struct client *,
@@ -3009,7 +3014,7 @@ int		 options_from_string(struct options *,
 		     const char *, int, char **);
 int	 	 options_find_choice(const struct options_table_entry *,
 		     const char *, char **);
-void		 options_push_changes(const char *);
+void		 options_push_changes(struct options *, const char *);
 int		 options_remove_or_default(struct options_entry *, const char *,
 		     char **);
 
@@ -3102,6 +3107,8 @@ void	tty_repeat_requests(struct tty *, int);
 void	tty_stop_tty(struct tty *);
 void	tty_set_title(struct tty *, const char *);
 void	tty_set_path(struct tty *, const char *);
+void	tty_set_pointer(struct tty *, const char *);
+void	tty_reset_pointer(struct tty *);
 void	tty_set_progress_bar(struct tty *, struct progress_bar *);
 void	tty_set_program_status(struct tty *, const struct window_pane *);
 void	tty_default_attributes(struct tty *, u_int,
@@ -3398,7 +3405,7 @@ key_code	 key_string_lookup_string(const char *);
 const char	*key_string_lookup_key(key_code, int);
 
 /* alerts.c */
-void	alerts_reset_all(void);
+void	alerts_reset(struct window *);
 void	alerts_queue(struct window *, int);
 void	alerts_check_session(struct session *);
 
@@ -3587,6 +3594,8 @@ void	 input_parse_pane(struct window_pane *);
 void	 input_parse_buffer(struct window_pane *, const u_char *, size_t);
 void	 input_parse_screen(struct input_ctx *, struct screen *,
 	     screen_write_init_ctx_cb, void *, const u_char *, size_t);
+void	 input_reply(struct input_ctx *, int, const char *,
+	     ...) printflike(3, 4);
 void	 input_reply_clipboard(struct bufferevent *, const char *, size_t,
 	     const char *, char);
 void	 input_set_buffer_size(size_t);
@@ -3727,6 +3736,7 @@ void	 screen_write_start(struct screen_write_ctx *, struct screen *);
 void	 screen_write_start_callback(struct screen_write_ctx *, struct screen *,
 	     screen_write_init_ctx_cb, void *);
 void	 screen_write_stop(struct screen_write_ctx *);
+void	 screen_write_flush(struct screen_write_ctx *);
 void	 screen_write_reset(struct screen_write_ctx *);
 size_t printflike(1, 2) screen_write_strlen(const char *, ...);
 int printflike(7, 8) screen_write_text(struct screen_write_ctx *, u_int, u_int,
@@ -3833,7 +3843,8 @@ void	 screen_set_progress_bar(struct screen *, enum progress_bar_state, int);
 void	 screen_resize(struct screen *, u_int, u_int, int);
 void	 screen_resize_cursor(struct screen *, u_int, u_int, int, int, int);
 void	 screen_set_selection(struct screen *, u_int, u_int, u_int, u_int,
-	     u_int, u_int, int, struct grid_cell *);
+	     u_int, int, struct grid_cell *);
+void	 screen_set_selection_offset(struct screen *, u_int, u_int);
 void	 screen_clear_selection(struct screen *);
 void	 screen_hide_selection(struct screen *);
 int	 screen_check_selection(struct screen *, u_int, u_int);

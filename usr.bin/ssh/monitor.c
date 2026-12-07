@@ -1,4 +1,4 @@
-/* $OpenBSD: monitor.c,v 1.268 2026/11/29 09:46:47 djm Exp $ */
+/* $OpenBSD: monitor.c,v 1.271 2026/12/01 10:28:04 djm Exp $ */
 /*
  * Copyright 2002 Niels Provos <provos@citi.umich.edu>
  * Copyright 2002 Markus Friedl <markus@openbsd.org>
@@ -310,6 +310,10 @@ monitor_child_preauth(struct ssh *ssh, struct monitor *pmonitor)
 	debug_f("user %s authenticated by privileged process", authctxt->user);
 	auth_attempted = 0;
 	ssh->authctxt = NULL;
+#ifdef GSSAPI
+	/* Clear GSSAPI state from process memory; it's no longer needed */
+	ssh_gssapi_delete_ctx(&gsscontext);
+#endif
 	ssh_packet_set_log_preamble(ssh, "user %s", authctxt->user);
 
 	mm_get_keystate(ssh, pmonitor);
@@ -910,6 +914,18 @@ mm_answer_authserv(struct ssh *ssh, int sock, struct sshbuf *m)
 		authctxt->style = NULL;
 	}
 
+	/*
+	 * The unprivileged child treats a request for any service other
+	 * than ssh-connection as coming from an invalid user (see
+	 * input_userauth_request()). Make the same decision here, so that
+	 * no authentication method can succeed for it.
+	 */
+	if (strcmp(authctxt->service, "ssh-connection") != 0) {
+		invalid_user = 1;
+		authctxt->valid = 0;
+		authctxt->pw = fakepw();
+	}
+
 	return (0);
 }
 
@@ -1049,23 +1065,12 @@ static int
 key_base_type_match(const char *method, const struct sshkey *key,
     const char *list)
 {
-	char *s, *l, *ol = xstrdup(list);
-	int found = 0;
-
-	l = ol;
-	for ((s = strsep(&l, ",")); s && *s != '\0'; (s = strsep(&l, ","))) {
-		if (sshkey_type_from_name(s) == key->type) {
-			found = 1;
-			break;
-		}
-	}
-	if (!found) {
+	if (!sshkey_match_keyname_to_sigalgs(sshkey_ssh_name(key), list)) {
 		error("%s key type %s is not in permitted list %s", method,
 		    sshkey_ssh_name(key), list);
+		return 0;
 	}
-
-	free(ol);
-	return found;
+	return 1;
 }
 
 int

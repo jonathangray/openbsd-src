@@ -1,4 +1,4 @@
-#	$OpenBSD: Makefile,v 1.17 2026/11/09 09:47:42 bluhm Exp $
+#	$OpenBSD: Makefile,v 1.19 2026/12/01 22:49:29 bluhm Exp $
 
 # Copyright (c) 2016-2020 Alexander Bluhm <bluhm@openbsd.org>
 #
@@ -42,17 +42,21 @@ regress:
 
 .endif
 
-# This test needs a manual setup of two machines
+# This test needs a manual setup of two machines.
 # Set up machines: LOCAL REMOTE
 # LOCAL is the machine where this makefile is running.
-# REMOTE is running OpenBSD with echo server to test PMTU
-# FAKE is an non existing machine in a non existing network.
+# REMOTE is running OpenBSD with inetd services to test its pf state.
+# FAKE_NET is a non existing network.
+# FAKE_NET_ADDR is a non existing machine in a non existing network.
 # REMOTE_SSH is the hostname to log in on the REMOTE machine.
+# REMOTE forwards packets between FAKE_NET addresses for the nat tests.
 
 # Configure Addresses on the machines.
-# Adapt interface and addresse variables to your local setup.
+# Adapt interface and address variables to your local setup.
 #
 LOCAL_IF ?=
+LOCAL_MAC ?=
+REMOTE_MAC ?=
 REMOTE_SSH ?=
 
 LOCAL_ADDR ?=
@@ -61,6 +65,7 @@ FAKE_NET ?=
 FAKE_NET_ADDR ?=
 
 .if empty (LOCAL_IF) || empty (REMOTE_SSH) || \
+    empty (LOCAL_MAC) || empty (REMOTE_MAC) || \
     empty (LOCAL_ADDR) || \
     empty (REMOTE_ADDR) || \
     empty (FAKE_NET) || \
@@ -68,8 +73,9 @@ FAKE_NET_ADDR ?=
 .BEGIN:
 	@true
 regress:
-	@echo This tests needs a remote machine to operate on
-	@echo LOCAL_IF REMOTE_SSH LOCAL_ADDR REMOTE_ADDR FAKE_NET FAKE_NET_ADDR
+	@echo This test needs a remote machine to operate on
+	@echo LOCAL_IF LOCAL_MAC REMOTE_MAC REMOTE_SSH
+	@echo LOCAL_ADDR REMOTE_ADDR FAKE_NET FAKE_NET_ADDR
 	@echo are empty.  Fill out these variables for additional tests.
 	@echo SKIPPED
 .endif
@@ -91,10 +97,12 @@ addr.py: Makefile
 .for var in LOCAL REMOTE FAKE_NET
 	echo '${var}_ADDR = "${${var}_ADDR}"' >>$@.tmp
 .endfor
-	echo 'FAKE_NET = "${FAKE_NET}"' >>$@.tmp
+.for var in LOCAL_MAC REMOTE_MAC FAKE_NET REMOTE_SSH
+	echo '${var} = "${${var}}"' >>$@.tmp
+.endfor
 	mv $@.tmp $@
 
-# load the pf rules into the kernel of the REMOTE and LOCAL machine
+# Load the pf rules into the kernel of the REMOTE and LOCAL machine.
 REGRESS_SETUP +=	stamp-pfctl
 stamp-pfctl: addr.py pf.conf
 	cat addr.py ${.CURDIR}/pf.conf | /sbin/pfctl -n -f -
@@ -113,28 +121,29 @@ PYTHON =	python3 -u ./
 PYTHON =	env PYTHONPATH=${.OBJDIR} python3 -u ${.CURDIR}/
 .endif
 
-TESTS !=		cd ${.CURDIR} && ls *.py
+TESTS !!=		cd ${.CURDIR} && ls -1 *_*.py
 
-.for t in ${TESTS}
+.for t in ${TESTS:R}
 
 REGRESS_TARGETS +=	run-$t
-run-$t: $t addr.py
-	${SUDO} ${PYTHON}$t
+run-$t: $t.py addr.py
+	${SUDO} ${PYTHON}$t.py
 
 .endfor
 
+REGRESS_CLEANUP +=	cleanup-pf
+cleanup-pf:
 .if ! empty(PF_ANCHOR:Mregress)
-REGRESS_CLEANUP +=	cleanup
-cleanup:
 	${SUDO} pfctl -a regress -Fr
-	rm -f stamp-pfctl
 .endif
+	ssh ${REMOTE_SSH} ${SUDO} pfctl -a regress -Fa
+	rm -f stamp-pfctl
 
 CLEANFILES +=		addr.py *.pyc *.log stamp-*
 
 .PHONY: check-setup check-setup-local check-setup-remote
 
-# Check wether the address, route and remote setup is correct
+# Check whether the address, route and remote setup is correct.
 check-setup: check-setup-local check-setup-remote
 
 check-setup-local:
@@ -143,20 +152,25 @@ check-setup-local:
 	route -n get -inet ${LOCAL_ADDR} | grep -q 'flags: .*LOCAL'  # LOCAL_ADDR
 	ping -n -c 1 ${REMOTE_ADDR}  # REMOTE_ADDR
 	route -n get -inet ${REMOTE_ADDR} | fgrep -q 'interface: ${LOCAL_IF}'  # REMOTE_ADDR LOCAL_IF
+	ifconfig ${LOCAL_IF} | fgrep 'lladdr ${LOCAL_MAC}'  # LOCAL_MAC
 	! ping -n -c 1 -w 1 ${FAKE_NET_ADDR}  # FAKE_NET_ADDR
 .for ip in FAKE_NET FAKE_NET_ADDR
 	route -n get -inet ${${ip}} | grep -q 'flags: .*BLACKHOLE'  # ${ip}
 .endfor
+	${SUDO} pfctl -sr | grep '^anchor "regress" all$$'
 
 check-setup-remote:
 	@echo '\n======== $@ ========'
 	ssh ${REMOTE_SSH} ping -n -c 1 ${REMOTE_ADDR}  # REMOTE_ADDR
 	ssh ${REMOTE_SSH} route -n get -inet ${REMOTE_ADDR} | grep -q 'flags: .*LOCAL'  # REMOTE_ADDR
 	ssh ${REMOTE_SSH} ping -n -c 1 ${LOCAL_ADDR}  # LOCAL_ADDR
+	ssh ${REMOTE_SSH} ifconfig | fgrep 'lladdr ${REMOTE_MAC}'  # REMOTE_MAC
+	ssh ${REMOTE_SSH} sysctl net.inet.ip.forwarding | fgrep =1
 .for ip in FAKE_NET FAKE_NET_ADDR
 	ssh ${REMOTE_SSH} route -n get -inet ${${ip}} | fgrep -q 'gateway: ${LOCAL_ADDR}'  # ${ip} LOCAL_ADDR
 .endfor
 	ssh ${REMOTE_SSH} netstat -na -f inet -p tcp | fgrep ' *.7 '
+	ssh ${REMOTE_SSH} netstat -na -f inet -p tcp | fgrep ' *.9 '
 	ssh ${REMOTE_SSH} ${SUDO} pfctl -sr | grep '^anchor "regress" all$$'
 	ssh ${REMOTE_SSH} ${SUDO} pfctl -si | grep '^Status: Enabled '
 

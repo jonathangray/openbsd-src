@@ -1,4 +1,4 @@
-/* $OpenBSD: ssh-keyscan.c,v 1.177 2026/11/30 10:40:35 dtucker Exp $ */
+/* $OpenBSD: ssh-keyscan.c,v 1.180 2026/12/06 01:24:14 djm Exp $ */
 /*
  * Copyright 1995, 1996 by David Mazieres <dm@lcs.mit.edu>.
  *
@@ -61,12 +61,14 @@ int ssh_port = SSH_DEFAULT_PORT;
 #define KT_ECDSA_SK	(1<<4)
 #define KT_ED25519_SK	(1<<5)
 #define KT_MLDSA44_ED25519 (1<<6)
+#define KT_MLDSA87_P384 (1<<7)
+#define KT_ECDSA_P384_SK (1<<8)
 
 #define KT_MIN		KT_RSA
-#define KT_MAX		KT_MLDSA44_ED25519
+#define KT_MAX		KT_ECDSA_P384_SK
 
 int get_cert = 0;
-int get_keytypes = KT_RSA|KT_ECDSA|KT_ED25519|KT_ECDSA_SK|KT_ED25519_SK|KT_MLDSA44_ED25519;
+int get_keytypes = KT_RSA|KT_ECDSA|KT_ED25519|KT_ECDSA_SK|KT_ED25519_SK|KT_MLDSA44_ED25519|KT_MLDSA87_P384|KT_ECDSA_P384_SK;
 
 int hash_hosts = 0;		/* Hash hostname on output */
 
@@ -247,10 +249,20 @@ keygrab_ssh2(con *c)
 		    "ssh-mldsa44-ed25519-cert" :
 		    "ssh-mldsa44-ed25519";
 		break;
+	case KT_MLDSA87_P384:
+		myproposal[PROPOSAL_SERVER_HOST_KEY_ALGS] = get_cert ?
+		    "ssh-mldsa87-p384-cert" :
+		    "ssh-mldsa87-p384";
+		break;
 	case KT_ECDSA_SK:
 		myproposal[PROPOSAL_SERVER_HOST_KEY_ALGS] = get_cert ?
 		    "sk-ecdsa-sha2-nistp256-cert-v01@openssh.com" :
 		    "sk-ecdsa-sha2-nistp256@openssh.com";
+		break;
+	case KT_ECDSA_P384_SK:
+		myproposal[PROPOSAL_SERVER_HOST_KEY_ALGS] = get_cert ?
+		    "sk-ecdsa-sha2-nistp384-cert-v01@openssh.com" :
+		    "sk-ecdsa-sha2-nistp384@openssh.com";
 		break;
 	case KT_ED25519_SK:
 		myproposal[PROPOSAL_SERVER_HOST_KEY_ALGS] = get_cert ?
@@ -805,11 +817,17 @@ main(int argc, char **argv)
 				case KEY_ED25519_SK:
 					get_keytypes |= KT_ED25519_SK;
 					break;
-				case KEY_ECDSA_SK:
+				case KEY_ECDSA_P256_SK:
 					get_keytypes |= KT_ECDSA_SK;
+					break;
+				case KEY_ECDSA_P384_SK:
+					get_keytypes |= KT_ECDSA_P384_SK;
 					break;
 				case KEY_MLDSA44_ED25519:
 					get_keytypes |= KT_MLDSA44_ED25519;
+					break;
+				case KEY_MLDSA87_P384:
+					get_keytypes |= KT_MLDSA87_P384;
 					break;
 				case KEY_UNSPEC:
 				default:

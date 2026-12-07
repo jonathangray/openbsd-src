@@ -1,4 +1,4 @@
-#	$OpenBSD: Makefile,v 1.45 2026/11/03 14:33:14 tb Exp $
+#	$OpenBSD: Makefile,v 1.47 2026/12/06 19:22:36 job Exp $
 
 PROG=	rpki-client
 
@@ -44,8 +44,6 @@ SRCS+=	rrdp_snapshot.c
 SRCS+=	rrdp_util.c
 SRCS+=	rsc.c
 SRCS+=	rsync.c
-SRCS+=	spl.c
-SRCS+=	tak.c
 SRCS+=	tal.c
 SRCS+=	validate.c
 SRCS+=	x509.c
