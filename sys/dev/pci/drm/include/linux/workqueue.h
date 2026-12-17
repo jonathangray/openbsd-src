@@ -109,6 +109,15 @@ cancel_work_sync(struct work_struct *work)
 
 #define work_pending(work)	task_pending(&(work)->task)
 
+static inline bool
+disable_work_sync(struct work_struct *work)
+{
+	bool r = work_pending(work);
+	if (work->tq != NULL)
+		taskq_del_barrier(work->tq, &work->task);
+	return r;
+}
+
 struct delayed_work {
 	struct work_struct work;
 	struct timeout to;
