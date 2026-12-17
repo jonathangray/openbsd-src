@@ -1,4 +1,4 @@
-/*	$OpenBSD: if_rgereg.h,v 1.22 2026/11/20 02:46:15 kevlo Exp $	*/
+/*	$OpenBSD: if_rgereg.h,v 1.24 2026/12/16 00:50:15 kevlo Exp $	*/
 
 /*
  * Copyright (c) 2019, 2020, 2025, 2026
@@ -59,6 +59,7 @@
 #define RGE_DLLPR			0x00d0
 #define RGE_TWICMD			0x00d2
 #define RGE_MCUCMD			0x00d3
+#define RGE_RXDESC_TYPE_CTRL		0x00d8
 #define RGE_RXMAXSIZE			0x00da
 #define RGE_CPLUSCMD			0x00e0
 #define RGE_IM				0x00e2
@@ -224,6 +225,9 @@
 #define RGE_MCUCMD_TXFIFO_EMPTY	0x20
 #define RGE_MCUCMD_IS_OOB	0x80
 
+/* Flags for register RGE_RXDESC_TYPE_CTRL */
+#define RGE_RXDESC_TYPE_CTRL_DROP_CRC_EN	0x01
+
 /* Flags for register RGE_CPLUSCMD */
 #define RGE_CPLUSCMD_RXCSUM	0x0020
 
@@ -298,18 +302,22 @@ struct rge_tx_desc {
 	uint32_t		reserved[4];
 } __packed __aligned(16);
 
-#define RGE_TDCMDSTS_COLL	0x000f0000
-#define RGE_TDCMDSTS_EXCESSCOLL	0x00100000
-#define RGE_TDCMDSTS_TXERR	0x00800000
-#define RGE_TDCMDSTS_EOF	0x10000000
-#define RGE_TDCMDSTS_SOF	0x20000000
-#define RGE_TDCMDSTS_EOR	0x40000000
-#define RGE_TDCMDSTS_OWN	0x80000000
+#define RGE_TDCMDSTS_COLL		0x000f0000
+#define RGE_TDCMDSTS_EXCESSCOLL		0x00100000
+#define RGE_TDCMDSTS_TXERR		0x00800000
+#define RGE_TDCMDSTS_TSOIPV6		0x02000000
+#define RGE_TDCMDSTS_TSOIPV4		0x04000000
+#define RGE_TDCMDSTS_EOF		0x10000000
+#define RGE_TDCMDSTS_SOF		0x20000000
+#define RGE_TDCMDSTS_EOR		0x40000000
+#define RGE_TDCMDSTS_OWN		0x80000000
 
-#define RGE_TDEXTSTS_VTAG	0x00020000
-#define RGE_TDEXTSTS_IPCSUM	0x20000000
-#define RGE_TDEXTSTS_TCPCSUM	0x40000000
-#define RGE_TDEXTSTS_UDPCSUM	0x80000000
+#define RGE_TDEXTSTS_VTAG		0x00020000
+#define RGE_TDEXTSTS_IPV6CSUM		0x10000000
+#define RGE_TDEXTSTS_IPCSUM		0x20000000
+#define RGE_TDEXTSTS_TCPCSUM		0x40000000
+#define RGE_TDEXTSTS_UDPCSUM		0x80000000
+#define RGE_TDEXTSTS_TCPHO_SHIFT	18
 
 /* V2 Tx descriptor */
 struct rge_tx_desc_v2 {
@@ -377,22 +385,25 @@ struct rge_rx_desc {
 	} hi_qword1;
 } __packed __aligned(16);
 
-#define RGE_RDCMDSTS_RXERRSUM	0x00100000
-#define RGE_RDCMDSTS_EOF	0x01000000
-#define RGE_RDCMDSTS_SOF	0x02000000
-#define RGE_RDCMDSTS_EOR	0x40000000
-#define RGE_RDCMDSTS_OWN	0x80000000
-#define RGE_RDCMDSTS_FRAGLEN	0x00003fff
+#define RGE_RDHDRINFO_RSSTYPE_NONE	0x00000000
+#define RGE_RDHDRINFO_RSSTYPE_MASK	0x1400
 
-#define RGE_RDEXTSTS_VTAG	0x00010000
-#define RGE_RDEXTSTS_VLAN_MASK	0x0000ffff
-#define RGE_RDEXTSTS_TCPCSUMERR	0x01000000
-#define RGE_RDEXTSTS_UDPCSUMERR	0x02000000
-#define RGE_RDEXTSTS_IPCSUMERR	0x04000000
-#define RGE_RDEXTSTS_TCPPKT	0x10000000
-#define RGE_RDEXTSTS_UDPPKT	0x20000000
-#define RGE_RDEXTSTS_IPV4	0x40000000
-#define RGE_RDEXTSTS_IPV6	0x80000000
+#define RGE_RDCMDSTS_RXERRSUM		0x00100000
+#define RGE_RDCMDSTS_EOF		0x01000000
+#define RGE_RDCMDSTS_SOF		0x02000000
+#define RGE_RDCMDSTS_EOR		0x40000000
+#define RGE_RDCMDSTS_OWN		0x80000000
+#define RGE_RDCMDSTS_FRAGLEN		0x00003fff
+
+#define RGE_RDEXTSTS_VTAG		0x00010000
+#define RGE_RDEXTSTS_VLAN_MASK		0x0000ffff
+#define RGE_RDEXTSTS_TCPCSUMERR		0x01000000
+#define RGE_RDEXTSTS_UDPCSUMERR		0x02000000
+#define RGE_RDEXTSTS_IPCSUMERR		0x04000000
+#define RGE_RDEXTSTS_TCPPKT		0x10000000
+#define RGE_RDEXTSTS_UDPPKT		0x20000000
+#define RGE_RDEXTSTS_IPV4		0x40000000
+#define RGE_RDEXTSTS_IPV6		0x80000000
 
 /* V2 Rx descriptor */
 struct rge_rx_desc_v2 {
@@ -411,8 +422,7 @@ struct rge_rx_desc_v2 {
 	} rx_qword0;
 } __packed __aligned(16);
 
-#define RGE_RDHDRINFO_RSSTYPE_NONE	0x00000000
-#define RGE_RDHDRINFO_RSSTYPE_MASK	0x30000000
+#define RGE_RDHDRINFO_RSSTYPE_MASK_V2	0x30000000
 
 #define RGE_RDCMDSTS_TCPCSUMERR_V2	0x00008000
 #define RGE_RDCMDSTS_UDPCSUMERR_V2	0x00010000
@@ -509,15 +519,23 @@ struct rge_queues {
 	struct task		q_task;
 };
 
+#define RGE_MAX_VECTORS_8126		4
 #define RGE_MAX_VECTORS_8127		8
 
+#define RGE_TX_VECTOR_8125B(i)		(16 + (i) * 2)
+#define RGE_TX_VECTOR_8125D(i)		(16 + (i))
 #define RGE_TX_VECTOR_8127(i)		(8 + (i))
+#define RGE_LINK_VECTOR_8125D		18
+#define RGE_LINK_VECTOR_8126		21
 #define RGE_LINK_VECTOR_8127		29
+#define RGE_MIN_MSIX_VECTORS_8125D	20
+#define RGE_MIN_MSIX_VECTORS_8126	22
 #define RGE_MIN_MSIX_VECTORS_8127	30
+#define RGE_MIN_MSIX_VECTORS_8125BP	32
 
 /* Ram version */
 #define RGE_MAC_R25D_1_RCODE_VER	0x0027
-#define RGE_MAC_R25D_2_RCODE_VER	0x0031
+#define RGE_MAC_R25D_2_RCODE_VER	0x0034
 #define RGE_MAC_R26_1_RCODE_VER		0x0033
 #define RGE_MAC_R26_2_RCODE_VER		0x0060
 #define RGE_MAC_R27_RCODE_VER		0x0051
@@ -528,6 +546,7 @@ enum rge_mac_type {
 	MAC_UNKNOWN = 1,
 	MAC_R25,
 	MAC_R25B,
+	MAC_R25BP,
 	MAC_R25D_1,
 	MAC_R25D_2,
 	MAC_R26_1,
@@ -546,7 +565,8 @@ enum rge_mac_type {
 	((sc)->rge_type == MAC_R27 || (sc)->rge_type == MAC_R27ATF)
 
 #define RGE_TIMEOUT		100
-#define RGE_TIMER_VALUE		19
+#define RGE_TIMER_VALUE		38
+#define RGE_TIMER_VALUE_V2	19
 
 #define RGE_RSS_KEY_SIZE	40
 #define RGE_RSS_MAX_INDTBL_SIZE	128
@@ -559,7 +579,7 @@ enum rge_mac_type {
 #define RGE_MIN_PATCHLEN	47	/* Vendor magic */
 
 #define RGE_TXCFG_CONFIG	0x03000700
-#define RGE_RXCFG_CONFIG	0x41000700
+#define RGE_RXCFG_CONFIG	0x41000400
 #define RGE_RXCFG_CONFIG_8125B	0x41000c00
 #define RGE_RXCFG_CONFIG_8125D	0x41200c00
 #define RGE_RXCFG_CONFIG_8126	0x41200d00
@@ -581,8 +601,6 @@ struct rge_softc {
 	struct intrmap		*sc_intrmap;
 	const char		*sc_fwname;
 	enum rge_mac_type	rge_type;
-
-	uint16_t		rge_min_msix;
 
 	struct rge_queues	*sc_queues;
 	int			sc_nqueues;
@@ -606,9 +624,10 @@ struct rge_softc {
 	uint64_t		rge_mcodever;
 	uint16_t		rge_rcodever;
 	uint32_t		rge_flags;
-#define RGE_FLAG_DESCV2		0x00000001
-#define RGE_FLAG_MSI		0x00000002
-#define RGE_FLAG_MULTIVEC	0x00000004
+#define RGE_FLAG_RXDESCV2	0x00000001
+#define RGE_FLAG_TXDESCV2	0x00000002
+#define RGE_FLAG_MSI		0x00000004
+#define RGE_FLAG_MULTIVEC	0x00000008
 
 	uint32_t		rge_intrs;
 	int			rge_timerintr;
@@ -698,6 +717,7 @@ static const struct {
 
 #define RGE_RTL8125_FW		"rge-rtl8125"
 #define RGE_RTL8125B_FW		"rge-rtl8125b"
+#define RGE_RTL8125BP_FW	"rge-rtl8125bp"
 #define RGE_RTL8125D_1_FW	"rge-rtl8125d-1"
 #define RGE_RTL8125D_2_FW	"rge-rtl8125d-2"
 #define RGE_RTL8126_1_FW	"rge-rtl8126-1"

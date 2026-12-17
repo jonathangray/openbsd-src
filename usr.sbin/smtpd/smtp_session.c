@@ -1,4 +1,4 @@
-/*	$OpenBSD: smtp_session.c,v 1.453 2026/11/08 14:55:53 op Exp $	*/
+/*	$OpenBSD: smtp_session.c,v 1.455 2026/12/13 21:59:32 op Exp $	*/
 
 /*
  * Copyright (c) 2008 Gilles Chehade <gilles@poolp.org>
@@ -594,8 +594,10 @@ smtp_session(struct listener *listener, int sock,
 
 	if (io != NULL)
 		s->io = io;
-	else
-		s->io = io_new();
+	else if ((s->io = io_new()) == NULL) {
+		free(s);
+		return (-1);
+	}
 
 	io_set_callback(s->io, smtp_io, s);
 	io_set_fd(s->io, sock);
@@ -2313,9 +2315,6 @@ smtp_tx(struct smtp_session *s)
 
 	TAILQ_INIT(&tx->rcpts);
 
-	s->tx = tx;
-	tx->session = s;
-
 	/* setup the envelope */
 	tx->evp.ss = s->ss;
 	(void)strlcpy(tx->evp.tag, s->listener->tag, sizeof(tx->evp.tag));
@@ -2335,6 +2334,9 @@ smtp_tx(struct smtp_session *s)
 		free(tx);
 		return 0;
 	}
+
+	s->tx = tx;
+	tx->session = s;
 
 	return 1;
 }

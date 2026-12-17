@@ -1,4 +1,4 @@
-/* $OpenBSD: xhci.c,v 1.136 2025/03/01 14:43:03 kirill Exp $ */
+/* $OpenBSD: xhci.c,v 1.139 2026/12/15 19:15:41 armani Exp $ */
 
 /*
  * Copyright (c) 2014-2015 Martin Pieuchot
@@ -98,6 +98,8 @@ void	xhci_softdev_free(struct xhci_softc *, uint8_t);
 int	xhci_ring_alloc(struct xhci_softc *, struct xhci_ring *, size_t,
 	    size_t);
 void	xhci_ring_free(struct xhci_softc *, struct xhci_ring *);
+int	xhci_ring_get(struct xhci_softc *, struct xhci_ring *);
+void	xhci_ring_put(struct xhci_softc *, struct xhci_ring *);
 void	xhci_ring_reset(struct xhci_softc *, struct xhci_ring *);
 struct	xhci_trb *xhci_ring_consume(struct xhci_softc *, struct xhci_ring *);
 struct	xhci_trb *xhci_ring_produce(struct xhci_softc *, struct xhci_ring *);
@@ -238,22 +240,22 @@ usbd_dma_contig_alloc(struct usbd_bus *bus, struct usbd_dma_info *dma,
 	dma->size = size;
 
 	error = bus_dmamap_create(dma->tag, size, 1, size, boundary,
-	    BUS_DMA_NOWAIT | bus->dmaflags, &dma->map);
+	    BUS_DMA_WAITOK | bus->dmaflags, &dma->map);
 	if (error != 0)
 		return (error);
 
 	error = bus_dmamem_alloc(dma->tag, size, alignment, boundary, &dma->seg,
-	    1, &dma->nsegs, BUS_DMA_NOWAIT | BUS_DMA_ZERO | bus->dmaflags);
+	    1, &dma->nsegs, BUS_DMA_WAITOK | BUS_DMA_ZERO | bus->dmaflags);
 	if (error != 0)
 		goto destroy;
 
 	error = bus_dmamem_map(dma->tag, &dma->seg, 1, size, &dma->vaddr,
-	    BUS_DMA_NOWAIT | BUS_DMA_COHERENT);
+	    BUS_DMA_WAITOK | BUS_DMA_COHERENT);
 	if (error != 0)
 		goto free;
 
 	error = bus_dmamap_load_raw(dma->tag, dma->map, &dma->seg, 1, size,
-	    BUS_DMA_NOWAIT);
+	    BUS_DMA_WAITOK);
 	if (error != 0)
 		goto unmap;
 
@@ -533,6 +535,9 @@ xhci_detach(struct device *self, int flags)
 
 	if (sc->sc_spad.npage > 0)
 		xhci_scratchpad_free(sc);
+
+	while (sc->sc_ring_ncache > 0)
+		xhci_ring_free(sc, &sc->sc_ring_cache[--sc->sc_ring_ncache]);
 
 	usbd_dma_contig_free(&sc->sc_bus, &sc->sc_erst.dma);
 	xhci_ring_free(sc, &sc->sc_evt_ring);
@@ -1455,9 +1460,14 @@ xhci_pipe_maxburst(struct usbd_pipe *pipe)
 			maxb = UE_GET_TRANS(mps);
 		break;
 	case USB_SPEED_SUPER:
-		if (esscd &&
-		    (xfertype == UE_ISOCHRONOUS || xfertype == UE_INTERRUPT))
+		/*
+		 * Section 6.2.3.4 xHCI requires to use bMaxBurst for
+		 * all endpoints for Enhanced SuperSpeed;
+		 * and section 9.6.7 USB 3.0 keeps bMaxBurst between 0 15
+ 		 * */
+		if (esscd && esscd->bMaxBurst < 16)
 			maxb = esscd->bMaxBurst;
+		break;
 	default:
 		break;
 	}
@@ -1618,7 +1628,7 @@ xhci_pipe_init(struct xhci_softc *sc, struct usbd_pipe *pipe)
 	    pipe->endpoint->edesc->bEndpointAddress);
 #endif
 
-	if (xhci_ring_alloc(sc, &xp->ring, XHCI_MAX_XFER, XHCI_XFER_RING_ALIGN))
+	if (xhci_ring_get(sc, &xp->ring))
 		return (ENOMEM);
 
 	xp->free_trbs = xp->ring.ntrb;
@@ -1648,7 +1658,7 @@ xhci_pipe_init(struct xhci_softc *sc, struct usbd_pipe *pipe)
 	}
 
 	if (error) {
-		xhci_ring_free(sc, &xp->ring);
+		xhci_ring_put(sc, &xp->ring);
 		return (EIO);
 	}
 
@@ -1683,7 +1693,7 @@ xhci_pipe_close(struct usbd_pipe *pipe)
 	if (xhci_cmd_configure_ep(sc, xp->slot, sdev->ictx_dma.paddr))
 		DPRINTF(("%s: error clearing ep (%d)\n", DEVNAME(sc), xp->dci));
 
-	xhci_ring_free(sc, &xp->ring);
+	xhci_ring_put(sc, &xp->ring);
 	sdev->pipes[xp->dci - 1] = NULL;
 
 	/*
@@ -1825,6 +1835,28 @@ xhci_ring_alloc(struct xhci_softc *sc, struct xhci_ring *ring, size_t ntrb,
 	xhci_ring_reset(sc, ring);
 
 	return (0);
+}
+
+/* Keep the transfer rings of closed pipes for the next opens. */
+int
+xhci_ring_get(struct xhci_softc *sc, struct xhci_ring *ring)
+{
+	if (sc->sc_ring_ncache > 0) {
+		*ring = sc->sc_ring_cache[--sc->sc_ring_ncache];
+		xhci_ring_reset(sc, ring);
+		return (0);
+	}
+
+	return (xhci_ring_alloc(sc, ring, XHCI_MAX_XFER, XHCI_XFER_RING_ALIGN));
+}
+
+void
+xhci_ring_put(struct xhci_softc *sc, struct xhci_ring *ring)
+{
+	if (sc->sc_ring_ncache < XHCI_RING_CACHE)
+		sc->sc_ring_cache[sc->sc_ring_ncache++] = *ring;
+	else
+		xhci_ring_free(sc, ring);
 }
 
 void

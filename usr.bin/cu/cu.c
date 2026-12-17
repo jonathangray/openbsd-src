@@ -1,4 +1,4 @@
-/* $OpenBSD: cu.c,v 1.32 2024/10/24 22:42:08 krw Exp $ */
+/* $OpenBSD: cu.c,v 1.34 2026/12/13 20:36:23 kn Exp $ */
 
 /*
  * Copyright (c) 2012 Nicholas Marriott <nicm@openbsd.org>
@@ -75,8 +75,22 @@ usage(void)
 {
 	fprintf(stderr, "usage: %s [-dr] [-E escape_char] [-l line] "
 	    "[-s speed | -speed]\n", __progname);
-	fprintf(stderr, "       %s [host]\n", __progname);
+	fprintf(stderr, "       %s [-r] [-E escape_char] [host]\n", __progname);
 	exit(1);
+}
+
+int
+parse_escape(const char *esc)
+{
+	if (esc[0] == '^' && esc[2] == '\0' &&
+	    (u_char)esc[1] >= 64 && (u_char)esc[1] < 128)
+		escape_char = (u_char)esc[1] & 31;
+	else if (strlen(esc) == 1)
+		escape_char = (u_char)esc[0];
+	else
+		return -1;
+
+	return 0;
 }
 
 int
@@ -120,12 +134,7 @@ main(int argc, char **argv)
 			restricted = 1;
 			break;
 		case 'E':
-			if (optarg[0] == '^' && optarg[2] == '\0' &&
-			    (u_char)optarg[1] >= 64 && (u_char)optarg[1] < 128)
-				escape_char = (u_char)optarg[1] & 31;
-			else if (strlen(optarg) == 1)
-				escape_char = (u_char)optarg[0];
-			else
+			if (parse_escape(optarg) == -1)
 				errx(1, "invalid escape character: %s", optarg);
 			break;
 		case 'l':
@@ -420,6 +429,14 @@ try_remote(const char *host, const char *path, const char *entry)
 			cu_errx(1, "speed out of range");
 		line_speed = l;
 	}
+
+	if (escape_char == '~' && cgetstr(cp, "ec", &s) >= 0) {
+		if (parse_escape(s) == -1)
+			cu_errx(1, "invalid escape character: %s", s);
+	}
+
+	if (cgetcap(cp, "rm", ':') != NULL)
+		restricted = 1;
 }
 
 /* Expands tildes in the file name. Based on code from ssh/misc.c. */

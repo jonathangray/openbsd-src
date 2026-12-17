@@ -1,4 +1,4 @@
-/* $OpenBSD: session.c,v 1.357 2026/11/27 19:21:51 djm Exp $ */
+/* $OpenBSD: session.c,v 1.359 2026/12/15 05:22:25 djm Exp $ */
 /*
  * Copyright (c) 1995 Tatu Ylonen <ylo@cs.hut.fi>, Espoo, Finland
  *                    All rights reserved
@@ -1140,13 +1140,6 @@ do_pwchange(Session *s)
 static void
 child_close_fds(struct ssh *ssh)
 {
-	extern int auth_sock;
-
-	if (auth_sock != -1) {
-		close(auth_sock);
-		auth_sock = -1;
-	}
-
 	if (ssh_packet_get_connection_in(ssh) ==
 	    ssh_packet_get_connection_out(ssh))
 		close(ssh_packet_get_connection_in(ssh));
@@ -1814,7 +1807,7 @@ session_signal_req(struct ssh *ssh, Session *s)
 		goto out;
 	}
 	if ((sig = name2sig(signame)) == -1) {
-		error_f("unsupported signal \"%s\"", signame);
+		error_f("unsupported signal \"%.64s\"", signame);
 		goto out;
 	}
 	if (s->pid <= 0) {

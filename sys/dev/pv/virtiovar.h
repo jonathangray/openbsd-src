@@ -1,4 +1,4 @@
-/*	$OpenBSD: virtiovar.h,v 1.29 2025/01/29 14:03:19 sf Exp $	*/
+/*	$OpenBSD: virtiovar.h,v 1.31 2026/12/11 16:41:07 sf Exp $	*/
 /*	$NetBSD: virtiovar.h,v 1.1 2011/10/30 12:12:21 hannken Exp $	*/
 
 /*
@@ -95,7 +95,8 @@ struct vq_entry {
 
 	/* The following are used only in the `head' entry */
 	int16_t			 qe_next;	/* next enq slot */
-	int16_t			 qe_indirect;	/* 1 if using indirect */
+	uint8_t			 qe_indirect;	/* 1 if using indirect */
+	uint8_t			 qe_queued;	/* head is available to device */
 	int16_t			 qe_vr_index;	/* index in sc_reqs array */
 	struct vring_desc	*qe_desc_base;	/* pointer to vd array */
 };
@@ -247,7 +248,7 @@ void virtio_enqueue_commit(struct virtio_softc*, struct virtqueue*, int, int);
 int virtio_enqueue_abort(struct virtqueue*, int);
 void virtio_enqueue_trim(struct virtqueue*, int, int);
 
-int virtio_dequeue(struct virtio_softc*, struct virtqueue*, int *, int *);
+int virtio_dequeue(struct virtio_softc*, struct virtqueue*, int *, uint32_t *);
 int virtio_dequeue_commit(struct virtqueue*, int);
 
 int virtio_check_vqs(struct virtio_softc *);

@@ -1,4 +1,4 @@
-/* $OpenBSD: tty-keys.c,v 1.229 2026/12/04 13:51:23 nicm Exp $ */
+/* $OpenBSD: tty-keys.c,v 1.232 2026/12/16 21:27:37 nicm Exp $ */
 
 /*
  * Copyright (c) 2007 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <termios.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "tmux.h"
@@ -814,6 +815,7 @@ tty_keys_next(struct tty *tty)
 	key_code		 key, onlykey;
 	struct tty_key_parse	 kp;
 	struct key_event	*event;
+	time_t			 t;
 
 	/* Get key buffer. */
 	buf = EVBUFFER_DATA(tty->in);
@@ -830,6 +832,13 @@ tty_keys_next(struct tty *tty)
 		tty->flags &= ~TTY_TIMER;
 		evbuffer_drain(tty->in, len);
 		return (1);
+	}
+
+	/* Disable paste if it has taken too long. */
+	if ((c->flags & (CLIENT_BRACKETPASTE|CLIENT_ASSUMEPASTE))) {
+		t = time(NULL);
+		if (t - c->paste_time > CLIENT_PASTE_TIME_LIMIT)
+			c->flags &= ~(CLIENT_BRACKETPASTE|CLIENT_ASSUMEPASTE);
 	}
 
 first_key:
@@ -942,7 +951,7 @@ partial_key:
 	delay = options_get_number(global_options, "escape-time");
 	if (delay == 0)
 		delay = 1;
-	if ((tty->flags & TTY_BRACKETPASTE) &&
+	if ((c->flags & CLIENT_BRACKETPASTE) &&
 	    tty_keys_partial_paste_end(buf, len)) {
 		log_debug("%s: increasing delay (partial paste end)", c->name);
 		if (delay < 500)
@@ -981,10 +990,12 @@ complete_key:
 	tty_keys_apply(tty, buf, &kp);
 
 	/* Check for bracketed paste. */
-	if ((kp.key & KEYC_MASK_KEY) == KEYC_PASTE_START)
-		tty->flags |= TTY_BRACKETPASTE;
-	else if ((kp.key & KEYC_MASK_KEY) == KEYC_PASTE_END)
-		tty->flags &= ~TTY_BRACKETPASTE;
+	if ((kp.key & KEYC_MASK_KEY) == KEYC_PASTE_START) {
+		c->flags &= ~CLIENT_ASSUMEPASTE;
+		c->flags |= CLIENT_BRACKETPASTE;
+		c->paste_time = time(NULL);
+	} else if ((kp.key & KEYC_MASK_KEY) == KEYC_PASTE_END)
+		c->flags &= ~CLIENT_BRACKETPASTE;
 
 	/* Check for focus events. */
 	if (kp.key == KEYC_FOCUS_OUT) {
@@ -1002,6 +1013,9 @@ complete_key:
 		event = xcalloc(1, sizeof *event);
 		event->key = kp.key;
 		memcpy(&event->m, &kp.m, sizeof event->m);
+
+		if ((c->flags & CLIENT_BRACKETPASTE) && !KEYC_IS_PASTE(kp.key))
+			event->key |= KEYC_PASTE;
 
 		event->buf = xmalloc(kp.size);
 		event->len = kp.size;
@@ -1300,8 +1314,8 @@ tty_keys_clipboard(struct tty *tty, const char *buf, size_t len, size_t *size,
 {
 	struct client				*c = tty->client;
 	size_t					 end, terminator = 0, needed;
-	char					*copy, *out, clip = 0;
-	int					 outlen;
+	char					*copy, *out = NULL, clip = 0;
+	int					 outlen = 0;
 	struct input_request_clipboard_data	 cd;
 
 	*size = 0;
@@ -1364,8 +1378,10 @@ tty_keys_clipboard(struct tty *tty, const char *buf, size_t len, size_t *size,
 		buf++;
 		end--;
 	}
-	if (end == 0 || end == 1)
+	if (end == 0)
 		return (0);
+	if (end == 1)
+		goto reply;
 	buf++;
 	end--;
 
@@ -1376,19 +1392,14 @@ tty_keys_clipboard(struct tty *tty, const char *buf, size_t len, size_t *size,
 
 	/* Convert from base64. */
 	needed = ((end + 3) / 4) * 3;
-	if (needed == 0) {
-		free(copy);
-		return (0);
-	}
 	out = xmalloc(needed);
-	if ((outlen = b64_pton(copy, out, needed)) == -1) {
-		free(out);
-		free(copy);
-		return (0);
-	}
+	outlen = b64_pton(copy, out, needed);
 	free(copy);
+	if (outlen == -1)
+		goto out;
 	log_debug("%s: %.*s", __func__, outlen, out);
 
+reply:
 	/* Set reply if any. */
 	cd.buf = out;
 	cd.len = outlen;
@@ -1403,6 +1414,7 @@ tty_keys_clipboard(struct tty *tty, const char *buf, size_t len, size_t *size,
 		tty->flags &= ~TTY_OSC52QUERY;
 	}
 
+out:
 	free(out);
 	return (0);
 }

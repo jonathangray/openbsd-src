@@ -1,4 +1,4 @@
-/* $OpenBSD: auth.c,v 1.168 2026/12/05 01:02:15 sthen Exp $ */
+/* $OpenBSD: auth.c,v 1.170 2026/12/14 02:42:04 djm Exp $ */
 /*
  * Copyright (c) 2000 Markus Friedl.  All rights reserved.
  *
@@ -420,9 +420,12 @@ getpwnamallow(struct ssh *ssh, const char *user)
 	struct connection_info *ci;
 	u_int i;
 
+	if ((pw = getpwnam(user)) != NULL)
+		pw = pwcopy(pw);
+
 	ci = server_get_connection_info(ssh, 1, options.use_dns);
 	ci->user = user;
-	ci->user_invalid = getpwnam(user) == NULL;
+	ci->user_invalid = pw == NULL;
 	parse_server_match_config(&options, &includes, ci);
 	log_change_level(options.log_level);
 	log_verbose_reset();
@@ -433,28 +436,29 @@ getpwnamallow(struct ssh *ssh, const char *user)
 	ssh_packet_set_rekey_limits(ssh, options.rekey_limit,
 	    options.rekey_interval);
 
-	pw = getpwnam(user);
 	if (pw == NULL) {
 		logit("Invalid user %.100s from %.100s port %d",
 		    user, ssh_remote_ipaddr(ssh), ssh_remote_port(ssh));
-		return (NULL);
+		return NULL;
 	}
-	if (!allowed_user(ssh, pw))
-		return (NULL);
+	if (!allowed_user(ssh, pw)) {
+		pwfree(pw);
+		return NULL;
+	}
 	if ((lc = login_getclass(pw->pw_class)) == NULL) {
 		debug("unable to get login class: %s", user);
-		return (NULL);
+		pwfree(pw);
+		return NULL;
 	}
 	if ((as = auth_open()) == NULL || auth_setpwd(as, pw) != 0 ||
 	    auth_approval(as, lc, pw->pw_name, "ssh") <= 0) {
 		debug("Approval failure for %s", user);
+		pwfree(pw);
 		pw = NULL;
 	}
 	if (as != NULL)
 		auth_close(as);
-	if (pw != NULL)
-		return (pwcopy(pw));
-	return (NULL);
+	return pw;
 }
 
 /* Returns 1 if key is revoked by revoked_keys_file, 0 otherwise */
@@ -631,17 +635,11 @@ auth_log_authopts(const char *loc, const struct sshauthopt *opts, int do_remote)
 	if (do_remote)
 		auth_debug_add("%s: %s", loc, msg);
 
-	if (options.permit_user_env) {
-		for (i = 0; i < opts->nenv; i++) {
-			debug("%s: environment: %s", loc, opts->env[i]);
-			if (do_remote) {
-				auth_debug_add("%s: environment: %s",
-				    loc, opts->env[i]);
-			}
-		}
-	}
-
 	/* Go into a little more details for the local logs. */
+	if (options.permit_user_env) {
+		for (i = 0; i < opts->nenv; i++)
+			debug("%s: environment: %s", loc, opts->env[i]);
+	}
 	if (opts->valid_before != 0) {
 		format_absolute_time(opts->valid_before, buf, sizeof(buf));
 		debug("%s: expires at %s", loc, buf);

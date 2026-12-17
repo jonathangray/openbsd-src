@@ -1,4 +1,4 @@
-/*	$OpenBSD: constraints.c,v 1.6 2026/04/07 10:59:19 tb Exp $ */
+/*	$OpenBSD: constraints.c,v 1.14 2026/12/17 07:21:17 tb Exp $ */
 /*
  * Copyright (c) 2023 Job Snijders <job@openbsd.org>
  * Copyright (c) 2023 Theo Buehler <tb@openbsd.org>
@@ -34,6 +34,7 @@
 #include <openssl/asn1.h>
 #include <openssl/x509v3.h>
 
+#include "bytestring.h"
 #include "extern.h"
 
 struct tal_constraints {
@@ -279,43 +280,35 @@ constraints_parse_as(const char *fn, char *p, ASIdentifiers *asids)
 	constraints_parse_asn_range(fn, min, max, asids);
 }
 
-/*
- * Work around an annoying bug in X509v3_addr_add_range(). The upper bound
- * of a range can have unused bits set in its ASN1_BIT_STRING representation.
- * This triggers a check in ip_addr_parse(). A round trip through DER fixes
- * this mess up. For extra special fun, {d2i,i2d}_IPAddrBlocks() isn't part
- * of the API and implementing them for OpenSSL 3 is hairy, so do the round
- * tripping once per address family.
- */
+/* Workaround for i2d_IPAddrBlocks() missing from the OpenSSL < 4.1 API. */
 static void
-constraints_normalize_ip_addrblocks(const char *fn, IPAddrBlocks **addrs)
+constraints_serialize_ipaddrblocks(const char *fn, const IPAddrBlocks *addrs,
+    uint8_t **out_der, size_t *out_len)
 {
-	IPAddrBlocks		*new_addrs;
-	IPAddressFamily		*af;
-	const unsigned char	*p;
-	unsigned char		*der;
-	int			 der_len, i;
+	CBB cbb, afs;
+	IPAddressFamily	*af;
+	uint8_t	*der;
+	int der_len, i;
 
-	if ((new_addrs = IPAddrBlocks_new()) == NULL)
+	if (!CBB_init(&cbb, 0))
 		err(1, NULL);
 
-	for (i = 0; i < sk_IPAddressFamily_num(*addrs); i++) {
-		af = sk_IPAddressFamily_value(*addrs, i);
+	if (!CBB_add_asn1(&cbb, &afs, CBS_ASN1_SEQUENCE))
+		err(1, NULL);
+
+	for (i = 0; i < sk_IPAddressFamily_num(addrs); i++) {
+		af = sk_IPAddressFamily_value(addrs, i);
 
 		der = NULL;
 		if ((der_len = i2d_IPAddressFamily(af, &der)) <= 0)
 			errx(1, "%s: failed to convert to DER", fn);
-		p = der;
-		if ((af = d2i_IPAddressFamily(NULL, &p, der_len)) == NULL)
-			errx(1, "%s: failed to convert from DER", fn);
+		if (!CBB_add_bytes(&afs, der, der_len))
+			err(1, NULL);
 		free(der);
-
-		if (!sk_IPAddressFamily_push(new_addrs, af))
-			errx(1, "%s: failed to push constraints", fn);
 	}
 
-	IPAddrBlocks_free(*addrs);
-	*addrs = new_addrs;
+	if (!CBB_finish(&cbb, out_der, out_len))
+		errx(1, NULL);
 }
 
 /*
@@ -338,10 +331,11 @@ constraints_parse_talid(int talid)
 	struct cert_ip	*allow_ips = NULL, *deny_ips = NULL;
 	size_t		 num_allow_ases = 0, num_allow_ips = 0,
 			 num_deny_as = 0, num_deny_ips = 0;
+	uint8_t		*der = NULL;
 	char		*line = NULL;
 	size_t		 len = 0;
 	ssize_t		 n;
-	int		 fd, have_allow_as = 0, have_allow_ips = 0,
+	int		 der_len = 0, fd, have_allow_as = 0, have_allow_ips = 0,
 			 have_deny_as = 0, have_deny_ips = 0;
 
 	fd = tal_constraints[talid].fd;
@@ -452,32 +446,50 @@ constraints_parse_talid(int talid)
 		errx(1, "%s: failed to canonize AS numbers denylist", fn);
 
 	if (have_allow_as) {
-		if (!sbgp_parse_asids(fn, allow_asids, &allow_ases,
+		der = NULL;
+		if ((der_len = i2d_ASIdentifiers(allow_asids, &der)) <= 0)
+			errx(1, "%s: failed to serialize AS identifiers "
+			    "allowlist", fn);
+		if (!as_identifiers_parse(fn, der, der_len, &allow_ases,
 		    &num_allow_ases))
 			errx(1, "%s: failed to parse AS identifiers allowlist",
 			    fn);
+		free(der);
+		der = NULL;
 	}
 	if (have_deny_as) {
-		if (!sbgp_parse_asids(fn, deny_asids, &deny_ases,
+		der = NULL;
+		if ((der_len = i2d_ASIdentifiers(deny_asids, &der)) <= 0)
+			errx(1, "%s: failed to serialize AS identifiers "
+			    "denylist", fn);
+		if (!as_identifiers_parse(fn, der, der_len, &deny_ases,
 		    &num_deny_as))
 			errx(1, "%s: failed to parse AS identifiers denylist",
 			    fn);
+		free(der);
+		der = NULL;
 	}
 	if (have_allow_ips) {
-		constraints_normalize_ip_addrblocks(fn, &allow_addrs);
+		der = NULL;
+		constraints_serialize_ipaddrblocks(fn, allow_addrs, &der, &len);
 
-		if (!sbgp_parse_ipaddrblocks(fn, allow_addrs, &allow_ips,
+		if (!ip_addrblocks_parse(fn, der, len, &allow_ips,
 		    &num_allow_ips))
 			errx(1, "%s: failed to parse IP addresses allowlist",
 			    fn);
+		free(der);
+		der = NULL;
 	}
 	if (have_deny_ips) {
-		constraints_normalize_ip_addrblocks(fn, &deny_addrs);
+		der = NULL;
+		constraints_serialize_ipaddrblocks(fn, deny_addrs, &der, &len);
 
-		if (!sbgp_parse_ipaddrblocks(fn, deny_addrs, &deny_ips,
+		if (!ip_addrblocks_parse(fn, der, len, &deny_ips,
 		    &num_deny_ips))
 			errx(1, "%s: failed to parse IP addresses denylist",
 			    fn);
+		free(der);
+		der = NULL;
 	}
 
 	tal_constraints[talid].allow_ases = allow_ases;
@@ -539,6 +551,36 @@ constraints_check_as(const char *fn, struct cert_as *cert,
 	return 1;
 }
 
+/*
+ * Check that "ip" doesn't overlap with any address or range in the "ips" array.
+ * This is defined by RFC 3779 section 2.2.3.6.
+ * Returns zero on failure, non-zero on success.
+ */
+static int
+constraints_check_ip_overlap(const struct cert_ip *ip, const char *fn,
+    const struct cert_ip *ips, size_t num_ips)
+{
+	size_t	 i, sz;
+
+	/*
+	 * FIXME: cache this by having a flag on the cert_ip, else we're
+	 * going to need to do a lot of scanning for big allocations.
+	 */
+
+	sz = afi_bytes(ip->afi);
+
+	for (i = 0; i < num_ips; i++) {
+		if (ips[i].afi != ip->afi)
+			continue;
+		if (memcmp(ips[i].max, ip->min, sz) < 0 ||
+		    memcmp(ips[i].min, ip->max, sz) > 0)
+			continue;
+		return 0;
+	}
+
+	return 1;
+}
+
 static int
 constraints_check_ips(const char *fn, struct cert_ip *cert,
     const struct cert_ip *allow_ips, size_t num_allow_ips,
@@ -549,7 +591,8 @@ constraints_check_ips(const char *fn, struct cert_ip *cert,
 		return 1;
 
 	if (deny_ips != NULL) {
-		if (!ip_addr_check_overlap(cert, fn, deny_ips, num_deny_ips, 1))
+		if (!constraints_check_ip_overlap(cert, fn,
+		    deny_ips, num_deny_ips))
 			return 0;
 	}
 	if (allow_ips != NULL) {

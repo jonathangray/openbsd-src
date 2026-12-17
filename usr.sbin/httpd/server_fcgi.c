@@ -1,4 +1,4 @@
-/*	$OpenBSD: server_fcgi.c,v 1.108 2026/12/03 19:34:04 armani Exp $	*/
+/*	$OpenBSD: server_fcgi.c,v 1.113 2026/12/15 06:42:38 rsadowski Exp $	*/
 
 /*
  * Copyright (c) 2014 Florian Obser <florian@openbsd.org>
@@ -86,6 +86,7 @@ int	server_fcgi_getheaders(struct server_request *);
 int	fcgi_add_param(struct server_fcgi_param *, const char *, const char *,
     struct server_request *);
 void	server_fcgi_err_log(struct server_request *);
+static int	fcgi_is_header_name(const char *);
 
 int
 server_fcgi(struct httpd *env, struct server_request *req)
@@ -129,7 +130,8 @@ server_fcgi(struct httpd *env, struct server_request *req)
 		goto fail;
 	}
 
-	close(req->req_fd);
+	if (req->req_fd != -1)
+		close(req->req_fd);
 	req->req_fd = fd;
 
 	if (req->req_srvbev != NULL)
@@ -564,6 +566,11 @@ server_fcgi_read(struct bufferevent *bev, void *arg)
 		if (req->req_fcgi.toread != 0)
 			return;
 
+		if (!server_resp_writable(req)) {
+			bufferevent_disable(bev, EV_READ);
+			req->req_srvbev_throttled = 1;
+		}
+
 		switch (req->req_fcgi.state) {
 		case FCGI_READ_HEADER:
 			req->req_fcgi.state = FCGI_READ_CONTENT;
@@ -617,8 +624,16 @@ server_fcgi_read(struct bufferevent *bev, void *arg)
 					return;
 				}
 				if (req->req_fcgi.type == FCGI_END_REQUEST) {
+					/* Close if the body was not read */
+					if (clt->clt_bev->readcb !=
+					    server_read_http) {
+						clt->clt_persist = 0;
+						bufferevent_disable(
+						    clt->clt_bev, EV_READ);
+					}
 					bufferevent_enable(clt->clt_bev,
-					    EV_READ|EV_WRITE);
+					    clt->clt_persist ?
+					    EV_READ|EV_WRITE : EV_WRITE);
 					if (clt->clt_persist)
 						clt->clt_toread =
 						    TOREAD_HTTP_HEADER;
@@ -725,6 +740,22 @@ server_fcgi_header(struct server_request *req, unsigned int code)
 	return (server_resp_start(req, code, &resp->http_headers, -1, flags));
 }
 
+/*
+ * Only letters, digits and "-" are allowed
+ */
+static int
+fcgi_is_header_name(const char *name)
+{
+	const unsigned char	*p = (const unsigned char *)name;
+
+	if (*p == '\0')
+		return (-1);
+	for (; *p != '\0'; p++)
+		if (!isalnum(*p) && *p != '-')
+			return (-1);
+	return (0);
+}
+
 int
 server_fcgi_writeheader(struct server_request *req, struct kv *hdr, void *arg)
 {
@@ -740,6 +771,16 @@ server_fcgi_writeheader(struct server_request *req, struct kv *hdr, void *arg)
 		key = hdr->kv_key;
 
 	val = hdr->kv_value;
+
+	/* HTTP_PROXY would set the proxy of the cgi app */
+	if (strcasecmp(key, "Proxy") == 0 ||
+	    fcgi_is_header_name(key) == -1) {
+		if (stravis(&name, key, HTTPD_LOGVIS) != -1) {
+			log_debug("%s: dropped header %s", __func__, name);
+			free(name);
+		}
+		return (0);
+	}
 
 	if (strcasecmp(key, "Content-Length") == 0 ||
 	    strcasecmp(key, "Content-Type") == 0) {

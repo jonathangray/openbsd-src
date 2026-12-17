@@ -2,7 +2,7 @@
  * THIS FILE AUTOMATICALLY GENERATED.  DO NOT EDIT.
  *
  * generated from:
- *	OpenBSD: pcidevs,v 1.2147 2026/08/14 03:32:01 jsg Exp 
+ *	OpenBSD: pcidevs,v 1.2149 2026/12/15 05:26:23 kevlo Exp 
  */
 
 /*	$NetBSD: pcidevs,v 1.30 1997/06/24 06:20:24 thorpej Exp $	*/
@@ -29432,6 +29432,14 @@ static const struct pci_known_product pci_known_products[] = {
 	    "RZ717",
 	},
 	{
+	    PCI_VENDOR_MEDIATEK, PCI_PRODUCT_MEDIATEK_MT7916,
+	    "MT7916",
+	},
+	{
+	    PCI_VENDOR_MEDIATEK, PCI_PRODUCT_MEDIATEK_MT7915,
+	    "MT7915",
+	},
+	{
 	    PCI_VENDOR_MEDIATEK, PCI_PRODUCT_MEDIATEK_MT7920,
 	    "MT7920",
 	},
@@ -33260,8 +33268,12 @@ static const struct pci_known_product pci_known_products[] = {
 	    "SC8280XP PCIe",
 	},
 	{
-	    PCI_VENDOR_QUALCOMM, PCI_PRODUCT_QUALCOMM_X1E80100_PCIE,
-	    "X1E80100 PCIe",
+	    PCI_VENDOR_QUALCOMM, PCI_PRODUCT_QUALCOMM_HAMOA_PCIE,
+	    "Hamoa PCIe",
+	},
+	{
+	    PCI_VENDOR_QUALCOMM, PCI_PRODUCT_QUALCOMM_GLYMUR_PCIE,
+	    "Glymur PCIe",
 	},
 	{
 	    PCI_VENDOR_QUALCOMM, PCI_PRODUCT_QUALCOMM_QCNFA765,
@@ -33270,6 +33282,10 @@ static const struct pci_known_product pci_known_products[] = {
 	{
 	    PCI_VENDOR_QUALCOMM, PCI_PRODUCT_QUALCOMM_WCN7850,
 	    "WCN7850",
+	},
+	{
+	    PCI_VENDOR_QUALCOMM, PCI_PRODUCT_QUALCOMM_QCC2072,
+	    "QCC2072",
 	},
 	{
 	    PCI_VENDOR_QUANCOM, PCI_PRODUCT_QUANCOM_PWDOG1,

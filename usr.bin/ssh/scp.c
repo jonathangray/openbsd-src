@@ -1,4 +1,4 @@
-/* $OpenBSD: scp.c,v 1.283 2026/12/01 10:22:39 djm Exp $ */
+/* $OpenBSD: scp.c,v 1.286 2026/12/15 05:34:30 djm Exp $ */
 /*
  * scp - secure remote copy.  This is basically patched BSD rcp which
  * uses ssh to do the data transfer (instead of using rcmd).
@@ -112,7 +112,8 @@
 #include "sftp-common.h"
 #include "sftp-client.h"
 
-#define COPY_BUFLEN	16384
+#define SSH_SCP_LEGACY_DISABLE_ENV	"SSH_SCP_LEGACY_DISABLE"
+#define COPY_BUFLEN			16384
 
 int do_cmd(char *, char *, char *, int, int, char *, int *, int *, pid_t *);
 int do_cmd2(char *, char *, int, char *, int, int);
@@ -589,6 +590,11 @@ main(int argc, char **argv)
 	if (iamremote)
 		mode = MODE_SCP;
 
+	if (mode == MODE_SCP && getenv(SSH_SCP_LEGACY_DISABLE_ENV) != NULL) {
+		fatal("scp protocol is disabled by $%s",
+		    SSH_SCP_LEGACY_DISABLE_ENV);
+	}
+
 	if ((pwd = getpwuid(userid = getuid())) == NULL)
 		fatal("unknown user %u", (u_int) userid);
 
@@ -927,8 +933,11 @@ brace_expand(const char *pattern, char ***patternsp, size_t *npatternsp)
 		}
 		/*
 		 * Pattern did not expand; append the filename component to
-		 * the completed list
+		 * the completed list. Trailing slashes are removed first, as
+		 * source() on the remote end does.
 		 */
+		for (i = strlen(cp); i > 1 && cp[i - 1] == '/'; i--)
+			cp[i - 1] = '\0';
 		if ((cp2 = strrchr(cp, '/')) != NULL)
 			*cp2++ = '\0';
 		else
@@ -1724,10 +1733,12 @@ sink(int argc, char **argv, const char *src)
 	(void) atomicio(vwrite, remout, "", 1);
 	if (stat(targ, &stb) == 0 && S_ISDIR(stb.st_mode))
 		targisdir = 1;
-	if (src != NULL && !iamrecursive && !Tflag) {
+	if (src != NULL && !Tflag) {
 		/*
 		 * Prepare to try to restrict incoming filenames to match
-		 * the requested destination file glob.
+		 * the requested destination file glob. For recursive copies
+		 * this applies to the top-level names only; the contents of
+		 * directories are not known in advance.
 		 */
 		if (brace_expand(src, &patterns, &npatterns) != 0)
 			fatal_f("could not expand pattern");
@@ -1891,7 +1902,7 @@ sink(int argc, char **argv, const char *src)
 					goto bad;
 			}
 			vect[0] = xstrdup(np);
-			sink(1, vect, src);
+			sink(1, vect, NULL);
 			if (setimes) {
 				setimes = 0;
 				(void) utimes(vect[0], tv);

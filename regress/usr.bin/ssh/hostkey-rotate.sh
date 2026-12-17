@@ -1,4 +1,4 @@
-#	$OpenBSD: hostkey-rotate.sh,v 1.10 2022/01/05 08:25:05 djm Exp $
+#	$OpenBSD: hostkey-rotate.sh,v 1.12 2026/12/15 10:16:00 djm Exp $
 #	Placed in the Public Domain.
 
 tid="hostkey rotate"
@@ -131,3 +131,37 @@ verbose "check rotate primary hostkey"
 dossh -oStrictHostKeyChecking=yes -oHostKeyAlgorithms=${primary}
 expect_nkeys 1 "learn hostkeys"
 check_key_present ${primary} || fail "didn't learn changed key"
+
+# A line that lists another name may hold the key for another host; check
+# that it is not removed.
+verbose "deprecated hostkey on line with other name"
+( printf 'localhost-with-alias,other-name ' ;
+  cat $OBJ/hkr.${primary}.pub.old ) >> $OBJ/known_hosts
+dossh -oStrictHostKeyChecking=yes -oHostKeyAlgorithms=${primary}
+expect_nkeys 2 "other name"
+check_key_present ${primary} $OBJ/hkr.${primary}.pub.old || \
+    fail "key for other name removed"
+check_key_present ${primary} || fail "current key missing"
+
+# host,address lines as written by ssh itself should still be updated.
+verbose "deprecated hostkey on line with address"
+( printf 'localhost-with-alias ' ; cat $OBJ/hkr.${primary}.pub ;
+  printf 'localhost-with-alias,127.0.0.1 ' ;
+  cat $OBJ/hkr.${primary}.pub.old ) > $OBJ/known_hosts
+dossh -oStrictHostKeyChecking=yes -oHostKeyAlgorithms=${primary}
+expect_nkeys 1 "host,address"
+check_key_present ${primary} $OBJ/hkr.${primary}.pub.old && fail "old key present"
+check_key_present ${primary} || fail "current key missing"
+
+# Add a new hostkey again; a symlinked known_hosts must be left alone
+verbose "symlinked known_hosts is not replaced"
+${SSHKEYGEN} -qt ${primary} -f $OBJ/hkr.${primary}-new -N '' || fatal "ssh-keygen ed25519"
+( cat $OBJ/sshd_proxy.orig ; echo HostKey $OBJ/hkr.${primary}-new ) \
+    > $OBJ/sshd_proxy
+mv $OBJ/known_hosts $OBJ/hkr.known_hosts
+ln -s hkr.known_hosts $OBJ/known_hosts
+dossh -oStrictHostKeyChecking=yes -oHostKeyAlgorithms=${primary}
+test -h $OBJ/known_hosts || fail "known_hosts symlink was replaced"
+expect_nkeys 1 "symlinked known_hosts"
+check_key_present ${primary} || fail "current key missing"
+rm -f $OBJ/known_hosts

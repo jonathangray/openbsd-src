@@ -1,4 +1,4 @@
-/* $OpenBSD: mux.c,v 1.123 2026/11/29 05:37:46 djm Exp $ */
+/* $OpenBSD: mux.c,v 1.126 2026/12/17 06:26:41 djm Exp $ */
 /*
  * Copyright (c) 2002-2008 Damien Miller <djm@openbsd.org>
  *
@@ -669,13 +669,11 @@ mux_confirm_remote_forward(struct ssh *ssh, int type, uint32_t seq, void *ctxt)
 	struct Forward *rfwd;
 	Channel *c;
 	struct sshbuf *out;
-	u_int port;
 	int r;
 
 	if ((c = channel_by_id(ssh, fctx->cid)) == NULL) {
 		/* no channel for reply */
 		error_f("unknown channel");
-		return;
 	}
 	if ((out = sshbuf_new()) == NULL)
 		fatal_f("sshbuf_new");
@@ -690,63 +688,34 @@ mux_confirm_remote_forward(struct ssh *ssh, int type, uint32_t seq, void *ctxt)
 	    type == SSH2_MSG_REQUEST_SUCCESS ? "success" : "failure",
 	    rfwd->listen_port, rfwd->connect_path ? rfwd->connect_path :
 	    rfwd->connect_host, rfwd->connect_port);
-	if (type == SSH2_MSG_REQUEST_SUCCESS) {
-		if (rfwd->listen_port == 0) {
-			if ((r = sshpkt_get_u32(ssh, &port)) != 0)
-				fatal_fr(r, "parse port");
-			if (port > 65535) {
-				fatal("Invalid allocated port %u for "
-				    "mux remote forward to %s:%d", port,
-				    rfwd->connect_host, rfwd->connect_port);
-			}
-			rfwd->allocated_port = (int)port;
-			debug("Allocated port %u for mux remote forward"
-			    " to %s:%d", rfwd->allocated_port,
-			    rfwd->connect_host, rfwd->connect_port);
-			if ((r = sshbuf_put_u32(out,
-			    MUX_S_REMOTE_PORT)) != 0 ||
-			    (r = sshbuf_put_u32(out, fctx->rid)) != 0 ||
-			    (r = sshbuf_put_u32(out,
-			    rfwd->allocated_port)) != 0)
-				fatal_fr(r, "reply");
-			channel_update_permission(ssh, rfwd->handle,
-			    rfwd->allocated_port);
-		} else {
-			reply_ok(out, fctx->rid);
-		}
-		goto out;
+	if (client_confirm_remote_forward(ssh, type, rfwd, &failmsg) != 0)
+		goto fail;
+	if (rfwd->listen_path == NULL && rfwd->listen_port == 0) {
+		debug("Allocated port %u for mux remote forward to %s:%d",
+		    rfwd->allocated_port, rfwd->connect_path ?
+		    rfwd->connect_path : rfwd->connect_host,
+		    rfwd->connect_port);
+		if ((r = sshbuf_put_u32(out, MUX_S_REMOTE_PORT)) != 0 ||
+		    (r = sshbuf_put_u32(out, fctx->rid)) != 0 ||
+		    (r = sshbuf_put_u32(out, rfwd->allocated_port)) != 0)
+			fatal_fr(r, "reply");
 	} else {
-		if (rfwd->listen_port == 0)
-			channel_update_permission(ssh, rfwd->handle, -1);
-		if (rfwd->listen_path != NULL)
-			xasprintf(&failmsg, "remote port forwarding failed for "
-			    "listen path %s", rfwd->listen_path);
-		else
-			xasprintf(&failmsg, "remote port forwarding failed for "
-			    "listen port %d", rfwd->listen_port);
-
-		debug2_f("clearing registered forwarding for listen %d, "
-		    "connect %s:%d", rfwd->listen_port,
-		    rfwd->connect_path ? rfwd->connect_path :
-		    rfwd->connect_host, rfwd->connect_port);
-
-		free(rfwd->listen_host);
-		free(rfwd->listen_path);
-		free(rfwd->connect_host);
-		free(rfwd->connect_path);
-		memset(rfwd, 0, sizeof(*rfwd));
+		reply_ok(out, fctx->rid);
 	}
+	goto out;
  fail:
 	error_f("%s", failmsg);
 	reply_error(out, MUX_S_FAILURE, fctx->rid, failmsg);
 	free(failmsg);
  out:
-	if ((r = sshbuf_put_stringb(c->output, out)) != 0)
-		fatal_fr(r, "enqueue");
+	if (c != NULL) {
+		if ((r = sshbuf_put_stringb(c->output, out)) != 0)
+			fatal_fr(r, "enqueue");
+		if (c->mux_pause <= 0)
+			fatal_f("mux_pause %d", c->mux_pause);
+		c->mux_pause = 0; /* start processing messages again */
+	}
 	sshbuf_free(out);
-	if (c->mux_pause <= 0)
-		fatal_f("mux_pause %d", c->mux_pause);
-	c->mux_pause = 0; /* start processing messages again */
 	free(fctx);
 }
 
@@ -1101,6 +1070,13 @@ mux_master_process_stdio_fwd(struct ssh *ssh, u_int rid,
 		close(new_fd[1]);
 		free(chost);
 		return 0;
+	}
+
+	if (hostkey_untrusted) {
+		debug2_f("stdio fwd refused because host key is untrusted");
+		reply_error(reply, MUX_S_PERMISSION_DENIED, rid,
+		    "Permission denied");
+		goto cleanup;
 	}
 
 	if (options.control_master == SSHCTL_MASTER_ASK ||
@@ -2502,7 +2478,11 @@ muxclient(const char *path)
 	case SSHCTL_MASTER_NO:
 		break;
 	default:
-		return -1;
+		/* Explicit -O commands are only ever for an existing master */
+		if (muxclient_command == SSHMUX_COMMAND_OPEN ||
+		    muxclient_command == SSHMUX_COMMAND_STDIO_FWD)
+			return -1;
+		break;
 	}
 
 	memset(&addr, '\0', sizeof(addr));
@@ -2545,6 +2525,14 @@ muxclient(const char *path)
 		timeout_ms = timeout * 1000;
 
 	if (mux_client_hello_exchange(sock, timeout_ms) != 0) {
+		switch (muxclient_command) {
+		case SSHMUX_COMMAND_OPEN:
+		case SSHMUX_COMMAND_STDIO_FWD:
+			break;
+		default:
+			/* Never fall back to a new connection for -O */
+			fatal_f("master hello exchange failed");
+		}
 		error_f("master hello exchange failed");
 		close(sock);
 		return -1;

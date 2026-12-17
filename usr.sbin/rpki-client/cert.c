@@ -1,4 +1,4 @@
-/*	$OpenBSD: cert.c,v 1.258 2026/12/04 15:00:56 job Exp $ */
+/*	$OpenBSD: cert.c,v 1.260 2026/12/10 20:06:24 tb Exp $ */
 /*
  * Copyright (c) 2022,2025 Theo Buehler <tb@openbsd.org>
  * Copyright (c) 2021 Job Snijders <job@openbsd.org>
@@ -1125,34 +1125,32 @@ cert_any_ip_inherits(const struct cert *cert)
 static int
 cert_ipaddrblocks(const char *fn, struct cert *cert, const X509_EXTENSION *ext)
 {
-	IPAddrBlocks *addrs = NULL;
-	int rc = 0;
+	const ASN1_OCTET_STRING *aos;
 
 	if (!X509_EXTENSION_get_critical(ext)) {
 		warnx("%s: RFC 6487 section 4.8.10: ipAddrBlocks: "
 		    "extension not critical", fn);
-		goto out;
+		return 0;
 	}
 
-	/* XXX - cast away const for OpenSSL 3 and LibreSSL */
-	if ((addrs = X509V3_EXT_d2i((X509_EXTENSION *)ext)) == NULL) {
+	/*
+	 * XXX - cast away const for OpenSSL 3 and LibreSSL
+	 * aos is owned by ext.
+	 */
+	if ((aos = X509_EXTENSION_get_data((X509_EXTENSION *)ext)) == NULL) {
 		warnx("%s: RFC 6487 section 4.8.10: ipAddrBlocks: "
-		    "failed extension parse", fn);
-		goto out;
+		    "failed to get extension value", fn);
+		return 0;
+	}
+	/* should not happen, but who knows what OpenSSL do... */
+	if (ASN1_STRING_length(aos) < 0) {
+		warnx("%s: RFC 6487 section 4.8.10: ipAddrBlocks: "
+		    "negative length", fn);
+		return 0;
 	}
 
-	if (!sbgp_parse_ipaddrblocks(fn, addrs, &cert->ips, &cert->num_ips))
-		goto out;
-
-	if (cert->num_ips == 0) {
-		warnx("%s: RFC 6487 section 4.8.10: empty ipAddrBlocks", fn);
-		goto out;
-	}
-
-	rc = 1;
- out:
-	IPAddrBlocks_free(addrs);
-	return rc;
+	return ip_addrblocks_parse(fn, ASN1_STRING_get0_data(aos),
+	    ASN1_STRING_length(aos), &cert->ips, &cert->num_ips);
 }
 
 static int
@@ -1200,29 +1198,32 @@ cert_any_inherits(const struct cert *cert)
 static int
 cert_asids(const char *fn, struct cert *cert, const X509_EXTENSION *ext)
 {
-	ASIdentifiers		*asidentifiers = NULL;
-	int			 rc = 0;
+	const ASN1_OCTET_STRING *aos;
 
 	if (!X509_EXTENSION_get_critical(ext)) {
 		warnx("%s: RFC 6487 section 4.8.11: autonomousSysIds: "
 		    "extension not critical", fn);
-		goto out;
+		return 0;
 	}
 
-	/* XXX - cast away const for OpenSSL 3 and LibreSSL */
-	if ((asidentifiers = X509V3_EXT_d2i((X509_EXTENSION *)ext)) == NULL) {
+	/*
+	 * XXX - cast away const for OpenSSL 3 and LibreSSL
+	 * aos is owned by ext.
+	 */
+	if ((aos = X509_EXTENSION_get_data((X509_EXTENSION *)ext)) == NULL) {
 		warnx("%s: RFC 6487 section 4.8.11: autonomousSysIds: "
-		    "failed extension parse", fn);
-		goto out;
+		    "failed to get extension value", fn);
+		return 0;
+	}
+	/* should not happen, but who knows what OpenSSL do... */
+	if (ASN1_STRING_length(aos) < 0) {
+		warnx("%s: RFC 6487 section 4.8.11: autonomousSysIds: "
+		    "negative length", fn);
+		return 0;
 	}
 
-	if (!sbgp_parse_asids(fn, asidentifiers, &cert->ases, &cert->num_ases))
-		goto out;
-
-	rc = 1;
- out:
-	ASIdentifiers_free(asidentifiers);
-	return rc;
+	return as_identifiers_parse(fn, ASN1_STRING_get0_data(aos),
+	    ASN1_STRING_length(aos), &cert->ases, &cert->num_ases);
 }
 
 /*

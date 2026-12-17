@@ -1,6 +1,6 @@
-#	$OpenBSD: Syslogd.pm,v 1.27 2026/06/11 16:51:14 bluhm Exp $
+#	$OpenBSD: Syslogd.pm,v 1.29 2026/12/12 22:54:18 bluhm Exp $
 
-# Copyright (c) 2010-2020 Alexander Bluhm <bluhm@openbsd.org>
+# Copyright (c) 2010-2026 Alexander Bluhm <bluhm@openbsd.org>
 # Copyright (c) 2014 Florian Riehm <mail@friehm.de>
 #
 # Permission to use, copy, modify, and distribute this software for any
@@ -22,6 +22,8 @@ package Syslogd;
 use parent 'Proc';
 use Carp;
 use Cwd;
+use Errno qw(ENOENT);
+use POSIX qw(WNOHANG);
 use File::Basename;
 use File::Copy;
 use File::Temp qw(tempfile tempdir);
@@ -68,6 +70,24 @@ sub new {
 	_make_abspath(\$self->{$_}) foreach (qw(conffile outfile outpipe));
 	_make_abspath(\$self->{ktracefile}) if $self->{chdir};
 
+	$self->create_conf();
+	return $self->create_out();
+}
+
+sub create_conf {
+	my $self = shift;
+
+	if ($self->{noconf}) {
+		unlink $self->{conffile} or $!{ENOENT} || die ref($self),
+		    " unlink conf file $self->{conffile} failed: $!";
+		return $self;
+	}
+
+	open(my $fh, '>', $self->{conffile})
+	    or die ref($self), " create conf file $self->{conffile} failed: $!";
+
+	return $self if $self->{emptyconf};
+
 	# substitute variables in config file
 	my $curdir = dirname($0) || ".";
 	my $objdir = getcwd();
@@ -78,26 +98,27 @@ sub new {
 	my $connectproto = $self->{connectproto};
 	my $connectport = $self->{connectport};
 
-	open(my $fh, '>', $self->{conffile})
-	    or die ref($self), " create conf file $self->{conffile} failed: $!";
-	print $fh "*.*\t$self->{outfile}\n";
-	print $fh "*.*\t|dd of=$self->{outpipe}\n" unless $self->{nopipe};
-	print $fh "*.*\t/dev/console\n" unless $self->{noconsole};
-	print $fh "*.*\tsyslogd-regress\n" unless $self->{nouser};
+	# doas(1) and sudo log to authpriv, keep them out of the test logs
+	my $selector = "*.*;authpriv.none";
+	print $fh "$selector\t$self->{outfile}\n";
+	print $fh "$selector\t|dd of=$self->{outpipe}\n" unless $self->{nopipe};
+	print $fh "$selector\t/dev/console\n" unless $self->{noconsole};
+	print $fh "$selector\tsyslogd-regress\n" unless $self->{nouser};
 	my $memory = $self->{memory};
-	print $fh "*.*\t:$memory->{size}:$memory->{name}\n" if $memory;
+	print $fh "$selector\t:$memory->{size}:$memory->{name}\n" if $memory;
 	my $loghost = $self->{loghost};
 	unless ($loghost) {
 		$loghost = '@$connectaddr';
 		$loghost .= ':$connectport' if $connectport;
 	}
-	my $config = "*.*\t$loghost\n";
+	my $config = "$selector\t$loghost\n";
 	$config .= $self->{conf} if $self->{conf};
 	$config =~ s/(\$[a-z]+)/$1/eeg;
 	print $fh $config;
-	close $fh;
 
-	return $self->create_out();
+	close $fh
+	    or die ref($self), " close conf file $self->{conffile} failed: $!";
+	return $self;
 }
 
 sub create_out {
@@ -171,7 +192,7 @@ sub ttykill {
 
 sub child {
 	my $self = shift;
-	my @sudo = $ENV{SUDO} ? $ENV{SUDO} : "env";
+	my @sudo = $ENV{SUDO} ? $ENV{SUDO} : ();
 
 	my @pkill = (@sudo, "pkill", "-KILL", "-x", "syslogd");
 	my @pgrep = ("pgrep", "-x", "syslogd");
@@ -198,11 +219,21 @@ sub child {
 	foreach (qw(EVENT_NOKQUEUE EVENT_NOPOLL EVENT_NOSELECT)) {
 		push @libevent, "$_=1" if delete $ENV{$_};
 	}
-	push @libevent, "EVENT_SHOW_METHOD=1" if @libevent;
+	if (@libevent) {
+		push @libevent, "EVENT_SHOW_METHOD=1";
+		unshift @libevent, "env";
+	}
 	my @ktrace;
 	@ktrace = ($self->{ktraceexec}, "-i", "-f", $self->{ktracefile})
 	    if $self->{ktraceexec};
-	my @cmd = (@sudo, @libevent, @ktrace, $self->{execfile},
+	my @ulimit;
+	if ($self->{ulimit}) {
+		# set resource limits after doas(1), it resets them
+		my @set = map { "ulimit -S -$_ $self->{ulimit}{$_}" }
+		    sort keys %{$self->{ulimit}};
+		@ulimit = ("sh", "-c", join(" && ", @set, 'exec "$@"'), "sh");
+	}
+	my @cmd = (@sudo, @libevent, @ulimit, @ktrace, $self->{execfile},
 	    "-f", $self->{conffile});
 	push @cmd, "-d" if !$self->{foreground} && !$self->{daemon};
 	push @cmd, "-F" if $self->{foreground};
@@ -253,20 +284,22 @@ sub down {
 	my $timeout = $_[0] || 10;
 	my $end = time() + $timeout;
 
-	my @sudo = $ENV{SUDO} ? $ENV{SUDO} : "env";
+	my @sudo = $ENV{SUDO} ? $ENV{SUDO} : ();
 	my @pkill = (@sudo, "pkill", "-TERM", "-x", "syslogd");
 	my @pgrep = ("pgrep", "-x", "syslogd");
 	system(@pkill) && $? != 256
 	    and die ref($self), " system '@pkill' failed: $?";
 	do {
 		sleep .1;
+		# reap the started process, its zombie would match pgrep
+		$self->wait(WNOHANG);
 		system(@pgrep) && $? != 256
 		    and die ref($self), " system '@pgrep' failed: $?";
 		return Proc::down($self, @_) if $? == 256;
 		print STDERR "syslogd still running\n";
 	} while (time() < $end);
 
-	return;
+	croak ref($self), " syslogd still running after $timeout seconds";
 }
 
 sub fstat {
@@ -304,28 +337,17 @@ sub kill_syslogd {
 	my $ppid = shift // $self->{pid};
 
 	# find syslogd child of privsep parent
-	my @cmd = ("ps", "-ww", "-p", $ppid, "-U", "_syslogd",
-	    "-o", "pid,ppid,comm", );
+	my @cmd = ("pgrep", "-P", $ppid, "-U", "_syslogd", "-x", "syslogd");
 	open(my $ps, '-|', @cmd)
 	    or die ref($self), " open pipe from '@cmd' failed: $!";
-	my @pslist;
-	my @pshead = split(' ', scalar <$ps>);
-	while (<$ps>) {
-		s/\s+$//;
-		my %h;
-		@h{@pshead} = split(' ', $_, scalar @pshead);
-		push @pslist, \%h;
-	}
-	close($ps) or die ref($self), $! ?
+	chomp(my @pids = <$ps>);
+	close($ps) or $? == 256 or die ref($self), $! ?
 	    " close pipe from '@cmd' failed: $!" :
 	    " command '@cmd' failed: $?";
-	my @pschild =
-	    grep { $_->{PPID} == $ppid && $_->{COMMAND} eq "syslogd" } @pslist;
-	@pschild == 1
-	    or die ref($self), " not one privsep child: ",
-	    join(" ", map { $_->{PID} } @pschild);
+	@pids == 1
+	    or die ref($self), " not one privsep child: @pids";
 
-	return Proc::kill($self, $sig, $pschild[0]{PID});
+	return Proc::kill($self, $sig, $pids[0]);
 }
 
 my $rotate_num = 0;

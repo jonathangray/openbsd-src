@@ -1,4 +1,4 @@
-#	$OpenBSD: scp.sh,v 1.20 2025/10/13 00:55:09 djm Exp $
+#	$OpenBSD: scp.sh,v 1.22 2026/12/15 05:35:51 djm Exp $
 #	Placed in the Public Domain.
 
 tid="scp"
@@ -177,6 +177,7 @@ for mode in scp sftp ; do
 		scpclean
 		$SCP -r $scpopts somehost:${DATA} ${DIR2} >/dev/null 2>/dev/null
 		[ -d ${DIR}/dotpathdir ] && fail "allows dir creation outside of subdir"
+		[ -e ${DIR2}/extrafile ] && fail "allows unauth object creation in recursive mode"
 
 		scpclean
 		$SCP -pr $scpopts somehost:${DATA} ${DIR2} >/dev/null 2>/dev/null
@@ -207,6 +208,15 @@ for mode in scp sftp ; do
 	forest
 	$SCP $scpopts -r somehost:${DIR}/subdir/.. ${DIR2} || fail "copy failed"
 	diff ${DIFFOPT} ${DIR} ${DIR2} || fail "corrupted copy"
+
+	verbose "$tag: recursive remote .* glob to local dir"
+	forest
+	mkdir ${DIR2}
+	cp ${DATA} ${DIR}/subdir/.dotfile
+	$SCP $scpopts -r somehost:${DIR}/subdir/.\* ${DIR2} || fail "copy failed"
+	cmp ${DATA} ${DIR2}/.dotfile || fail "corrupted copy"
+	test -e ${DIR2}/copy && fail "glob matched . or .."
+	test -e ${DIR2}/subdir && fail "glob matched .."
 done
 
 scpclean

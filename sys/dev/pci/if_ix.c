@@ -1,4 +1,4 @@
-/*	$OpenBSD: if_ix.c,v 1.230 2026/12/02 16:57:09 jan Exp $	*/
+/*	$OpenBSD: if_ix.c,v 1.232 2026/12/15 13:23:23 bluhm Exp $	*/
 
 /******************************************************************************
 
@@ -2683,6 +2683,8 @@ ixgbe_tx_offload(struct mbuf *mp, uint32_t *vlan_macip_lens,
 		if (ext.tcp && mp->m_pkthdr.ph_mss > 0) {
 			uint32_t thlen, outlen;
 
+			ether_tso_cksum(&ext, 0);
+
 			thlen = ext.tcphlen;
 
 			outlen = mp->m_pkthdr.ph_mss;
@@ -3503,6 +3505,7 @@ ixgbe_rx_offload(uint32_t staterr, uint16_t vtag, struct mbuf *m)
 
 	if (pkts > 1) {
 		struct ether_extracted ext;
+		uint32_t paylen;
 
 		/*
 		 * Calculate the payload size:
@@ -3513,7 +3516,11 @@ ixgbe_rx_offload(uint32_t staterr, uint16_t vtag, struct mbuf *m)
 		 * based on the total ip length field (ext.iplen).
 		 */
 		ether_extract_headers(m, &ext);
+		paylen = ext.iplen;
+		if (ext.ip4 || ext.ip6)
+			paylen -= ext.iphlen;
 		if (ext.tcp) {
+			paylen -= ext.tcphlen;
 			tcpstat_inc(tcps_inhwlro);
 			tcpstat_add(tcps_inpktlro, pkts);
 		} else {
@@ -3524,9 +3531,9 @@ ixgbe_rx_offload(uint32_t staterr, uint16_t vtag, struct mbuf *m)
 		 * If we gonna forward this packet, we have to mark it as TSO,
 		 * set a correct mss, and recalculate the TCP checksum.
 		 */
-		if (ext.tcp && ext.paylen >= pkts) {
+		if (ext.tcp && paylen >= pkts) {
 			SET(m->m_pkthdr.csum_flags, M_TCP_TSO);
-			m->m_pkthdr.ph_mss = ext.paylen / pkts;
+			m->m_pkthdr.ph_mss = paylen / pkts;
 		}
 		if (ext.tcp && ISSET(m->m_pkthdr.csum_flags, M_TCP_CSUM_IN_OK))
 			SET(m->m_pkthdr.csum_flags, M_TCP_CSUM_OUT);

@@ -1,4 +1,4 @@
-/*	$OpenBSD: rde.h,v 1.360 2026/12/03 13:58:14 claudio Exp $ */
+/*	$OpenBSD: rde.h,v 1.362 2026/12/16 12:10:53 claudio Exp $ */
 
 /*
  * Copyright (c) 2003, 2004 Claudio Jeker <claudio@openbsd.org> and
@@ -115,6 +115,7 @@ struct rde_peer {
 	uint16_t			 mrt_idx;
 	uint8_t				 recv_eor;	/* bitfield per AID */
 	uint8_t				 sent_eor;	/* bitfield per AID */
+	uint8_t				 blasting;	/* bitfield per AID */
 	uint8_t				 reconf_out;	/* out filter changed */
 	uint8_t				 reconf_rib;	/* rib changed */
 	uint8_t				 throttled;
@@ -542,7 +543,7 @@ communities_unref(struct rde_community *comm)
 	if (comm == NULL)
 		return;
 	rdemem.comm_refs--;
-	if (--comm->refcnt == 1)	/* last ref is hold internally */
+	if (--comm->refcnt == 1)	/* last ref is held internally */
 		communities_unlink(comm);
 }
 

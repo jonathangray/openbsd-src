@@ -33,8 +33,8 @@
 .\" (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 .\" THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 .\"
-.\" $OpenBSD: sshd_config.5,v 1.415 2026/12/06 00:23:40 djm Exp $
-.Dd $Mdocdate: December 6 2026 $
+.\" $OpenBSD: sshd_config.5,v 1.420 2026/12/16 13:07:23 danj Exp $
+.Dd $Mdocdate: December 16 2026 $
 .Dt SSHD_CONFIG 5
 .Os
 .Sh NAME
@@ -111,6 +111,11 @@ directly in it.
 Relative user-specific directory paths will be created relative to the user's
 .Pf $ Ev HOME
 directory.
+User-specific directories outside the user's home directory must not be
+modifiable by other users: the directory and each of its parent directories
+must be owned by the user or root and must not be group or world-writable
+unless they have the sticky bit set.
+Agent forwarding will be refused otherwise.
 .Pp
 Shared directories may be specified by prefixing an absolute path name with
 .Cm shared:\& .
@@ -421,7 +426,8 @@ sk-ecdsa-sha2-nistp256@openssh.com,
 webauthn-sk-ecdsa-sha2-nistp384@openssh.com,
 webauthn-sk-ecdsa-sha2-nistp256@openssh.com,
 rsa-sha2-512,rsa-sha2-256,
-ssh-mldsa44-ed25519
+ssh-mldsa44-ed25519,
+ssh-mldsa87-p384
 .Ed
 .Pp
 If the specified list begins with a
@@ -824,27 +830,32 @@ character, then the specified signature algorithms will be placed at
 the head of the default set.
 The default for this option is:
 .Bd -literal -offset 3n
-ssh-ed25519-cert-v01@openssh.com,
-ecdsa-sha2-nistp256-cert-v01@openssh.com,
+ssh-mldsa44-ed25519-cert,
+ssh-mldsa87-p384-cert,
 ecdsa-sha2-nistp384-cert-v01@openssh.com,
 ecdsa-sha2-nistp521-cert-v01@openssh.com,
-sk-ssh-ed25519-cert-v01@openssh.com,
+ssh-ed25519-cert-v01@openssh.com,
+ecdsa-sha2-nistp256-cert-v01@openssh.com,
 sk-ecdsa-sha2-nistp384-cert-v01@openssh.com,
-sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,
 webauthn-sk-ecdsa-sha2-nistp384-cert-v01@openssh.com,
+sk-ssh-ed25519-cert-v01@openssh.com,
+sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,
 webauthn-sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,
 rsa-sha2-512-cert-v01@openssh.com,
 rsa-sha2-256-cert-v01@openssh.com,
-ssh-mldsa44-ed25519-cert,
+ssh-mldsa44-ed25519,
+ssh-mldsa87-p384,
+ecdsa-sha2-nistp384,
+ecdsa-sha2-nistp521,
 ssh-ed25519,
-ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,
-sk-ssh-ed25519@openssh.com,
+ecdsa-sha2-nistp256,
 sk-ecdsa-sha2-nistp384@openssh.com,
-sk-ecdsa-sha2-nistp256@openssh.com,
 webauthn-sk-ecdsa-sha2-nistp384@openssh.com,
+sk-ssh-ed25519@openssh.com,
+sk-ecdsa-sha2-nistp256@openssh.com,
 webauthn-sk-ecdsa-sha2-nistp256@openssh.com,
-rsa-sha2-512,rsa-sha2-256,
-ssh-mldsa44-ed25519
+rsa-sha2-512,
+rsa-sha2-256
 .Ed
 .Pp
 The list of available signature algorithms may also be obtained using
@@ -856,6 +867,13 @@ with successful public key client host authentication is allowed
 (host-based authentication).
 The default is
 .Cm no .
+When using host-based authentication, configure the client system's
+resolver to prefer
+.Pa /etc/hosts
+to DNS for reverse lookups.
+List the client's hostname in
+.Pa /etc/hosts
+for each local interface address that SSH may use as a source address.
 .It Cm HostbasedUsesNameFromPacketOnly
 Specifies whether or not the server will attempt to perform a reverse
 name lookup when matching the name in the
@@ -888,6 +906,7 @@ The defaults are
 .Pa /etc/ssh/ssh_host_ecdsa_key ,
 .Pa /etc/ssh/ssh_host_ed25519_key ,
 .Pa /etc/ssh/ssh_host_mldsa44_ed25519_key ,
+.Pa /etc/ssh/ssh_host_mldsa87_p384_key ,
 and
 .Pa /etc/ssh/ssh_host_rsa_key .
 .Pp
@@ -917,27 +936,32 @@ Specifies the host key signature algorithms
 that the server offers.
 The default for this option is:
 .Bd -literal -offset 3n
-ssh-ed25519-cert-v01@openssh.com,
-ecdsa-sha2-nistp256-cert-v01@openssh.com,
+ssh-mldsa44-ed25519-cert,
+ssh-mldsa87-p384-cert,
 ecdsa-sha2-nistp384-cert-v01@openssh.com,
 ecdsa-sha2-nistp521-cert-v01@openssh.com,
-sk-ssh-ed25519-cert-v01@openssh.com,
+ssh-ed25519-cert-v01@openssh.com,
+ecdsa-sha2-nistp256-cert-v01@openssh.com,
 sk-ecdsa-sha2-nistp384-cert-v01@openssh.com,
-sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,
 webauthn-sk-ecdsa-sha2-nistp384-cert-v01@openssh.com,
+sk-ssh-ed25519-cert-v01@openssh.com,
+sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,
 webauthn-sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,
 rsa-sha2-512-cert-v01@openssh.com,
 rsa-sha2-256-cert-v01@openssh.com,
-ssh-mldsa44-ed25519-cert,
+ssh-mldsa44-ed25519,
+ssh-mldsa87-p384,
+ecdsa-sha2-nistp384,
+ecdsa-sha2-nistp521,
 ssh-ed25519,
-ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,
-sk-ssh-ed25519@openssh.com,
+ecdsa-sha2-nistp256,
 sk-ecdsa-sha2-nistp384@openssh.com,
-sk-ecdsa-sha2-nistp256@openssh.com,
 webauthn-sk-ecdsa-sha2-nistp384@openssh.com,
+sk-ssh-ed25519@openssh.com,
+sk-ecdsa-sha2-nistp256@openssh.com,
 webauthn-sk-ecdsa-sha2-nistp256@openssh.com,
-rsa-sha2-512,rsa-sha2-256,
-ssh-mldsa44-ed25519
+rsa-sha2-512,
+rsa-sha2-256
 .Ed
 .Pp
 The list of available signature algorithms may also be obtained using
@@ -1499,7 +1523,13 @@ can also be used in place of a port number to allow all ports.
 By default all port forwarding listen requests are permitted.
 Note that the
 .Cm GatewayPorts
-option may further restrict which addresses may be listened on.
+option may further restrict which addresses may be listened on:
+if
+.Cm GatewayPorts
+is set to
+.Cm yes
+then the listener is bound to the wildcard address and the request is
+refused unless the wildcard address is permitted.
 Note also that
 .Xr ssh 1
 will request a listen host of
@@ -1787,27 +1817,32 @@ character, then the specified algorithms will be placed at the head of the
 default set.
 The default for this option is:
 .Bd -literal -offset 3n
-ssh-ed25519-cert-v01@openssh.com,
-ecdsa-sha2-nistp256-cert-v01@openssh.com,
+ssh-mldsa44-ed25519-cert,
+ssh-mldsa87-p384-cert,
 ecdsa-sha2-nistp384-cert-v01@openssh.com,
 ecdsa-sha2-nistp521-cert-v01@openssh.com,
-sk-ssh-ed25519-cert-v01@openssh.com,
+ssh-ed25519-cert-v01@openssh.com,
+ecdsa-sha2-nistp256-cert-v01@openssh.com,
 sk-ecdsa-sha2-nistp384-cert-v01@openssh.com,
-sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,
 webauthn-sk-ecdsa-sha2-nistp384-cert-v01@openssh.com,
+sk-ssh-ed25519-cert-v01@openssh.com,
+sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,
 webauthn-sk-ecdsa-sha2-nistp256-cert-v01@openssh.com,
 rsa-sha2-512-cert-v01@openssh.com,
 rsa-sha2-256-cert-v01@openssh.com,
-ssh-mldsa44-ed25519-cert,
+ssh-mldsa44-ed25519,
+ssh-mldsa87-p384,
+ecdsa-sha2-nistp384,
+ecdsa-sha2-nistp521,
 ssh-ed25519,
-ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,
-sk-ssh-ed25519@openssh.com,
+ecdsa-sha2-nistp256,
 sk-ecdsa-sha2-nistp384@openssh.com,
-sk-ecdsa-sha2-nistp256@openssh.com,
 webauthn-sk-ecdsa-sha2-nistp384@openssh.com,
+sk-ssh-ed25519@openssh.com,
+sk-ecdsa-sha2-nistp256@openssh.com,
 webauthn-sk-ecdsa-sha2-nistp256@openssh.com,
-rsa-sha2-512,rsa-sha2-256,
-ssh-mldsa44-ed25519
+rsa-sha2-512,
+rsa-sha2-256
 .Ed
 .Pp
 The list of available signature algorithms may also be obtained using

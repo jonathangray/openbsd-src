@@ -1,4 +1,4 @@
-/* $OpenBSD: readconf.c,v 1.429 2026/12/05 23:46:51 djm Exp $ */
+/* $OpenBSD: readconf.c,v 1.432 2026/12/15 11:44:46 djm Exp $ */
 /*
  * Author: Tatu Ylonen <ylo@cs.hut.fi>
  * Copyright (c) 1995 Tatu Ylonen <ylo@cs.hut.fi>, Espoo, Finland
@@ -1186,7 +1186,7 @@ process_config_line_depth(Options *options, struct passwd *pw, const char *host,
     int *want_final_pass, int depth)
 {
 	char *str, **charptr, *endofnumber, *keyword, *arg, *arg2, *p;
-	char **cpptr, ***cppptr, fwdarg[256];
+	char **cpptr, ***cppptr, *fwdarg = NULL;
 	u_int i, *uintptr, max_entries = 0;
 	int r, oactive, negated, opcode, *intptr, value, value2, cmdline = 0;
 	int remotefwd, dynamicfwd, ca_only = 0, found = 0;
@@ -1733,7 +1733,7 @@ parse_pubkey_algos:
 			    filename, linenum, arg ? arg : "<NONE>");
 			goto out;
 		}
-		if (*log_facility_ptr == -1)
+		if (*activep && *log_facility_ptr == SYSLOG_FACILITY_NOT_SET)
 			*log_facility_ptr = (SyslogFacility) value;
 		break;
 
@@ -1790,14 +1790,16 @@ parse_pubkey_algos:
 				}
 			} else {
 				/* construct a string for parse_forward */
-				snprintf(fwdarg, sizeof(fwdarg), "%s:%s", arg,
-				    arg2);
+				xasprintf(&fwdarg, "%s:%s", arg, arg2);
 			}
 		}
 		if (dynamicfwd)
-			strlcpy(fwdarg, arg, sizeof(fwdarg));
+			fwdarg = xstrdup(arg);
 
-		if (parse_forward(&fwd, fwdarg, dynamicfwd, remotefwd) == 0) {
+		r = parse_forward(&fwd, fwdarg, dynamicfwd, remotefwd);
+		free(fwdarg);
+		fwdarg = NULL;
+		if (r == 0) {
 			error("%.200s line %d: Bad forwarding specification.",
 			    filename, linenum);
 			goto out;
@@ -2972,20 +2974,22 @@ fill_default_options(Options * options)
 		options->add_keys_to_agent_lifespan = 0;
 	}
 	if (options->num_identity_files == 0) {
-		add_identity_file(options, "~/", _PATH_SSH_CLIENT_ID_RSA, 0);
-		add_identity_file(options, "~/", _PATH_SSH_CLIENT_ID_ECDSA, 0);
+		add_identity_file(options, "~/",
+		    _PATH_SSH_CLIENT_ID_MLDSA44_ED25519, 0);
+		add_identity_file(options, "~/",
+		    _PATH_SSH_CLIENT_ID_MLDSA87_P384, 0);
 		add_identity_file(options, "~/",
 		    _PATH_SSH_CLIENT_ID_ECDSA384_SK, 0);
 		add_identity_file(options, "~/",
 		    _PATH_SSH_CLIENT_ID_ECDSA_SK, 0);
 		add_identity_file(options, "~/",
-		    _PATH_SSH_CLIENT_ID_ED25519, 0);
+		    _PATH_SSH_CLIENT_ID_ECDSA, 0);
 		add_identity_file(options, "~/",
 		    _PATH_SSH_CLIENT_ID_ED25519_SK, 0);
 		add_identity_file(options, "~/",
-		    _PATH_SSH_CLIENT_ID_MLDSA44_ED25519, 0);
+		    _PATH_SSH_CLIENT_ID_ED25519, 0);
 		add_identity_file(options, "~/",
-		    _PATH_SSH_CLIENT_ID_MLDSA87_P384, 0);
+		    _PATH_SSH_CLIENT_ID_RSA, 0);
 	}
 	if (options->escape_char == -1)
 		options->escape_char = '~';

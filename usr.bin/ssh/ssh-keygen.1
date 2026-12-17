@@ -1,4 +1,4 @@
-.\"	$OpenBSD: ssh-keygen.1,v 1.254 2026/12/05 23:46:51 djm Exp $
+.\"	$OpenBSD: ssh-keygen.1,v 1.260 2026/12/15 08:44:32 djm Exp $
 .\"
 .\" Author: Tatu Ylonen <ylo@cs.hut.fi>
 .\" Copyright (c) 1995 Tatu Ylonen <ylo@cs.hut.fi>, Espoo, Finland
@@ -35,7 +35,7 @@
 .\" (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 .\" THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 .\"
-.Dd $Mdocdate: December 5 2026 $
+.Dd $Mdocdate: December 15 2026 $
 .Dt SSH-KEYGEN 1
 .Os
 .Sh NAME
@@ -185,7 +185,7 @@ The type of key to be generated is specified with the
 option.
 If invoked without any arguments,
 .Nm
-will generate an Ed25519 key.
+will generate an ECDSA key.
 .Pp
 .Nm
 is also used to generate groups for use in Diffie-Hellman group
@@ -274,7 +274,7 @@ The options are as follows:
 .Bl -tag -width Ds
 .It Fl A
 Generate host keys of all default key types (rsa, ecdsa, mldsa44-ed25519,
-mldsa87_p384 and ed25519) if they do not already exist.
+mldsa87-p384 and ed25519) if they do not already exist.
 The host keys are generated with the default key file path,
 an empty passphrase, default bits for the key type, and default comment.
 If
@@ -304,7 +304,7 @@ flag determines the key length by selecting from one of three elliptic
 curve sizes: 256, 384 or 521 bits.
 Attempting to use bit lengths other than these three values for ECDSA keys
 will fail.
-ECDSA-SK, ECDSA384-SK, Ed25519 and Ed25519-SK keys have a fixed length and the
+Other type of keys have a fixed length and the
 .Fl b
 flag will be ignored.
 .It Fl C Ar comment
@@ -1181,6 +1181,13 @@ each signature.
 Not all FIDO authenticators support this option.
 Currently PIN authentication is the only supported verification method,
 but other methods may be supported in the future.
+User verification may be enforced on the verifying side via the
+.Cm verify-required
+option in
+.Xr sshd 8
+authorized_keys or the
+.Nm
+allowed signers file.
 .It Cm write-attestation Ns = Ns Ar path
 May be used at key generation time to record the attestation data
 returned from FIDO authenticators during key generation.
@@ -1301,7 +1308,8 @@ The options (if present) consist of comma-separated option specifications.
 No spaces are permitted, except within double quotes.
 The following option specifications are supported (note that option keywords
 are case-insensitive):
-.Bl -tag -width Ds
+.Pp
+.Bl -tag -width Ds -compact
 .It Cm cert-authority
 Indicates that this key is accepted as a certificate authority (CA) and
 that certificates signed by this CA may be accepted for verification.
@@ -1312,19 +1320,45 @@ listed in
 in particular, certificates signed using the legacy RSA-SHA1
 .Dq ssh-rsa
 algorithm are not accepted.
+.Pp
 .It Cm namespaces Ns = Ns Ar namespace-list
 Specifies a pattern-list of namespaces that are accepted for this key.
 If this option is present, the signature namespace embedded in the
 signature object and presented on the verification command-line must
 match the specified list before the key will be considered acceptable.
+.Pp
 .It Cm valid-after Ns = Ns Ar timestamp
 Indicates that the key is valid for use at or after the specified timestamp,
 which may be a date or time in the YYYYMMDD[Z] or YYYYMMDDHHMM[SS][Z] formats.
 Dates and times will be interpreted in the current system time zone unless
 suffixed with a Z character, which causes them to be interpreted in the UTC
 time zone.
+.Pp
 .It Cm valid-before Ns = Ns Ar timestamp
 Indicates that the key is valid for use at or before the specified timestamp.
+.Pp
+.It Cm touch-required
+.It Cm no-touch-required
+Add or remove the requirement that signatures made using this key include
+demonstration of user presence (e.g. by having the user touch the
+authenticator).
+By default, user presence is not required.
+This option only makes sense for the FIDO authenticator algorithms
+.Cm ecdsa-sk ,
+.Cm ecdsa384-sk
+and
+.Cm ed25519-sk .
+.Pp
+.It Cm verify-required
+.It Cm no-verify-required
+Add or remove the requirement that signatures made using this key attest that they verified
+the user, e.g. via a PIN.
+By default, user verification is not required.
+This option only makes sense for the FIDO authenticator algorithms
+.Cm ecdsa-sk ,
+.Cm ecdsa384-sk
+and
+.Cm ed25519-sk .
 .El
 .Pp
 When verifying signatures made by certificates, the expected principal
@@ -1342,6 +1376,10 @@ user1@example.com,user2@example.com ssh-rsa AAAAX1...
 *@example.com cert-authority ssh-ed25519 AAAB4...
 # A key that is accepted only for file signing.
 user2@example.com namespaces="file" ssh-ed25519 AAA41...
+# A FIDO key that must require touch when signing.
+user3@example.com touch-required sk-ssh-ed25519@openssh.com AAAAG...
+# A FIDO key that must attest user verification (e.g. PIN or biometric).
+user4@example.com verify-required sk-ssh-ed25519@openssh.com AAAAH...
 .Ed
 .Sh ENVIRONMENT
 .Bl -tag -width Ds
@@ -1361,7 +1399,7 @@ the built-in USB HID support.
 .It Pa ~/.ssh/id_mldsa87_p384
 .It Pa ~/.ssh/id_rsa
 Contains the ECDSA, authenticator-hosted ECDSA, Ed25519,
-authenticator-hosted Ed25519, MLDSA44-ED25519,
+authenticator-hosted Ed25519, MLDSA44-ED25519, MLDSA87-P384,
 or RSA authentication identity of the user.
 This file should not be readable by anyone but the user.
 It is possible to
@@ -1382,7 +1420,7 @@ will read this file when a login attempt is made.
 .It Pa ~/.ssh/id_mldsa87_p384.pub
 .It Pa ~/.ssh/id_rsa.pub
 Contains the ECDSA, authenticator-hosted ECDSA, Ed25519,
-authenticator-hosted Ed25519, MLDSA44-ED25519,
+authenticator-hosted Ed25519, MLDSA44-ED25519, MLDSA87-P384,
 or RSA public key for authentication.
 The contents of this file should be added to
 .Pa ~/.ssh/authorized_keys

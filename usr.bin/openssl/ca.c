@@ -1,4 +1,4 @@
-/* $OpenBSD: ca.c,v 1.68 2026/11/07 16:46:18 tb Exp $ */
+/* $OpenBSD: ca.c,v 1.71 2026/12/14 14:51:04 tb Exp $ */
 /* Copyright (C) 1995-1998 Eric Young (eay@cryptsoft.com)
  * All rights reserved.
  *
@@ -90,21 +90,21 @@
 #define UTF8_IN			"utf8"
 
 #define ENV_NEW_CERTS_DIR	"new_certs_dir"
-#define ENV_CERTIFICATE 	"certificate"
+#define ENV_CERTIFICATE		"certificate"
 #define ENV_SERIAL		"serial"
 #define ENV_CRLNUMBER		"crlnumber"
 #define ENV_PRIVATE_KEY		"private_key"
-#define ENV_DEFAULT_DAYS 	"default_days"
-#define ENV_DEFAULT_STARTDATE 	"default_startdate"
-#define ENV_DEFAULT_ENDDATE 	"default_enddate"
-#define ENV_DEFAULT_CRL_DAYS 	"default_crl_days"
-#define ENV_DEFAULT_CRL_HOURS 	"default_crl_hours"
+#define ENV_DEFAULT_DAYS	"default_days"
+#define ENV_DEFAULT_STARTDATE	"default_startdate"
+#define ENV_DEFAULT_ENDDATE	"default_enddate"
+#define ENV_DEFAULT_CRL_DAYS	"default_crl_days"
+#define ENV_DEFAULT_CRL_HOURS	"default_crl_hours"
 #define ENV_DEFAULT_MD		"default_md"
 #define ENV_DEFAULT_EMAIL_DN	"email_in_dn"
 #define ENV_PRESERVE		"preserve"
-#define ENV_POLICY      	"policy"
-#define ENV_EXTENSIONS      	"x509_extensions"
-#define ENV_CRLEXT      	"crl_extensions"
+#define ENV_POLICY		"policy"
+#define ENV_EXTENSIONS		"x509_extensions"
+#define ENV_CRLEXT		"crl_extensions"
 #define ENV_NAMEOPT		"name_opt"
 #define ENV_CERTOPT		"cert_opt"
 #define ENV_EXTCOPY		"copy_extensions"
@@ -2212,17 +2212,18 @@ do_body(X509 **xret, EVP_PKEY *pkey, X509 *x509, const EVP_MD *dgst,
 		BIO_printf(bio_err, "Memory allocation failure\n");
 		goto err;
 	}
-	for (i = 0; i < DB_NUMBER; i++) {
+	for (i = 0; i < DB_NUMBER; i++)
 		irow[i] = row[i];
-		row[i] = NULL;
-	}
 	irow[DB_NUMBER] = NULL;
 
 	if (!TXT_DB_insert(db->db, irow)) {
 		BIO_printf(bio_err, "failed to update database\n");
 		BIO_printf(bio_err, "TXT_DB error number %ld\n", db->db->error);
+		free(irow);
 		goto err;
 	}
+	for (i = 0; i < DB_NUMBER; i++)
+		row[i] = NULL;
 
 	*xret = ret;
 	ret = NULL;
@@ -2341,18 +2342,19 @@ do_revoke(X509 *x509, CA_DB *db, int type, char *value)
 			BIO_printf(bio_err, "Memory allocation failure\n");
 			goto err;
 		}
-		for (i = 0; i < DB_NUMBER; i++) {
+		for (i = 0; i < DB_NUMBER; i++)
 			irow[i] = row[i];
-			row[i] = NULL;
-		}
 		irow[DB_NUMBER] = NULL;
 
 		if (!TXT_DB_insert(db->db, irow)) {
 			BIO_printf(bio_err, "failed to update database\n");
 			BIO_printf(bio_err, "TXT_DB error number %ld\n",
 			    db->db->error);
+			free(irow);
 			goto err;
 		}
+		for (i = 0; i < DB_NUMBER; i++)
+			row[i] = NULL;
 		/* Revoke Certificate */
 		ok = do_revoke(x509, db, type, value);
 
@@ -2811,10 +2813,10 @@ unpack_revinfo(ASN1_TIME **prevtm, int *preason, ASN1_OBJECT **phold,
 	}
 	if (preason != NULL)
 		*preason = reason_code;
-	if (pinvtm != NULL)
+	if (pinvtm != NULL) {
 		*pinvtm = comp_time;
-	else
-		ASN1_GENERALIZEDTIME_free(comp_time);
+		comp_time = NULL;
+	}
 
 	ret = 1;
 
@@ -2823,8 +2825,7 @@ unpack_revinfo(ASN1_TIME **prevtm, int *preason, ASN1_OBJECT **phold,
 
 	if (phold == NULL)
 		ASN1_OBJECT_free(hold);
-	if (pinvtm == NULL)
-		ASN1_GENERALIZEDTIME_free(comp_time);
+	ASN1_GENERALIZEDTIME_free(comp_time);
 
 	return ret;
 }

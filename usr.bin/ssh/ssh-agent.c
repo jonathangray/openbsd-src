@@ -1,4 +1,4 @@
-/* $OpenBSD: ssh-agent.c,v 1.341 2026/11/29 08:45:19 djm Exp $ */
+/* $OpenBSD: ssh-agent.c,v 1.345 2026/12/12 10:57:44 djm Exp $ */
 /*
  * Author: Tatu Ylonen <ylo@cs.hut.fi>
  * Copyright (c) 1995 Tatu Ylonen <ylo@cs.hut.fi>, Espoo, Finland
@@ -129,6 +129,7 @@ typedef struct socket_entry {
 	size_t nsession_ids;
 	struct hostkey_sid *session_ids;
 	int session_bind_attempted;
+	int session_bind_failed;
 } SocketEntry;
 
 u_int sockets_alloc = 0;
@@ -486,7 +487,7 @@ identity_permitted(Identity *id, SocketEntry *e, char *user,
 	    e->nsession_ids, id->ndest_constraints);
 	if (id->ndest_constraints == 0)
 		return 0; /* unconstrained */
-	if (e->session_bind_attempted && e->nsession_ids == 0) {
+	if (e->session_bind_failed) {
 		error_f("previous session bind failed on socket");
 		return -1;
 	}
@@ -1072,6 +1073,13 @@ remove_all_identities(void)
 {
 	Identity *id;
 
+	/*
+	 * This function intentionally removes all identities without regard
+	 * for constraints, local vs remote or key confirmation as this is
+	 * the safest option in cases where the user must remove keys quickly.
+	 * See RFC9987 section 5.4 for more discussion.
+	 */
+
 	debug2_f("entering");
 	/* Loop over all identities and clear the keys. */
 	for (id = TAILQ_FIRST(&idtab->idlist); id;
@@ -1535,6 +1543,13 @@ process_lock_agent(SocketEntry *e, int lock)
 	static u_int fail_count = 0;
 	size_t pwlen;
 
+	/*
+	 * We are prepared to lock the agent regardless of local vs remove
+	 * or destination constraints as fail-closed behaviour is safer than
+	 * the risk of key exposure by a user who was unable to lock their
+	 * agent when they needed to in a hurry.
+	 */
+
 	debug2_f("entering");
 	/*
 	 * This is deliberately fatal: the user has requested that we lock,
@@ -1796,6 +1811,7 @@ process_ext_session_bind(SocketEntry *e)
 	}
 	if (sshbuf_len(sid) > AGENT_MAX_SID_LEN) {
 		error_f("session ID too long");
+		r = -1;
 		goto out;
 	}
 	if ((fp = sshkey_fingerprint(key, SSH_FP_HASH_DEFAULT,
@@ -1855,6 +1871,13 @@ process_ext_session_bind(SocketEntry *e)
 	/* success */
 	r = 0;
  out:
+	/*
+	 * A failed bind is final: the hop it described is missing from
+	 * session_ids, so later binds cannot be trusted to describe the
+	 * path from the origin.
+	 */
+	if (r != 0)
+		e->session_bind_failed = 1;
 	free(fp);
 	sshkey_free(key);
 	sshbuf_free(sid);
@@ -2249,6 +2272,7 @@ prepare_poll(struct pollfd **pfdp, size_t *npfdp, struct timespec *timeoutp, u_i
 				    "skipping arming listener", npfd, maxfds);
 				pfd[j].fd = -1;
 				pfd[j].revents = pfd[j].events = 0;
+				j++;
 				break;
 			}
 			pfd[j].fd = sockets[i].fd;

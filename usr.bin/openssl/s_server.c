@@ -1,4 +1,4 @@
-/* $OpenBSD: s_server.c,v 1.62 2026/08/30 23:03:33 jsg Exp $ */
+/* $OpenBSD: s_server.c,v 1.64 2026/12/14 16:03:21 tb Exp $ */
 /* Copyright (C) 1995-1998 Eric Young (eay@cryptsoft.com)
  * All rights reserved.
  *
@@ -1943,6 +1943,7 @@ www_body(int s, unsigned char *context)
 	/* SSL_set_fd(con,s); */
 	BIO_set_ssl(ssl_bio, con, BIO_CLOSE);
 	BIO_push(io, ssl_bio);
+	ssl_bio = NULL;
 
 	if (cfg.debug) {
 		BIO_set_callback(SSL_get_rbio(con), bio_dump_callback);
@@ -1976,7 +1977,8 @@ www_body(int s, unsigned char *context)
 		    ((cfg.www == 2) &&
 		    (strncmp("GET /stats ", buf, 11) == 0))) {
 			char *p;
-			X509 *peer;
+			X509 *peer = NULL;
+			const SSL_SESSION *sess;
 			STACK_OF(SSL_CIPHER) *sk;
 			static const char *space = "                          ";
 
@@ -2040,11 +2042,13 @@ www_body(int s, unsigned char *context)
 			BIO_printf(io, "%s, Cipher is %s\n",
 			    SSL_CIPHER_get_version(c),
 			    SSL_CIPHER_get_name(c));
-			SSL_SESSION_print(io, SSL_get_session(con));
+			sess = SSL_get_session(con);
+			SSL_SESSION_print(io, sess);
 			BIO_printf(io, "---\n");
 			print_stats(io, SSL_get_SSL_CTX(con));
 			BIO_printf(io, "---\n");
-			peer = SSL_get_peer_certificate(con);
+			if (sess != NULL)
+				peer = SSL_SESSION_get0_peer((SSL_SESSION *)sess);
 			if (peer != NULL) {
 				BIO_printf(io, "Client certificate\n");
 				X509_print(io, peer);
@@ -2195,7 +2199,7 @@ www_body(int s, unsigned char *context)
 
 	free(buf);
 	BIO_free_all(io);
-/*	if (ssl_bio != NULL) BIO_free(ssl_bio);*/
+	BIO_free(ssl_bio);
 	return (ret);
 }
 

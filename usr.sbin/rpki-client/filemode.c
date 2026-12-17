@@ -1,4 +1,4 @@
-/*	$OpenBSD: filemode.c,v 1.100 2026/12/06 19:22:36 job Exp $ */
+/*	$OpenBSD: filemode.c,v 1.103 2026/12/10 08:37:54 job Exp $ */
 /*
  * Copyright (c) 2019 Claudio Jeker <claudio@openbsd.org>
  * Copyright (c) 2019 Kristaps Dzonsons <kristaps@bsd.lv>
@@ -229,7 +229,8 @@ parse_load_certchain(char *uri)
 			goto fail;
 		}
 		cert->talid = a->cert->talid;
-		a = auth_insert(uri, &auths, cert, a, crl);
+		if ((a = auth_insert(uri, &auths, cert, a, crl)) == NULL)
+			goto fail;
 		uripath_add(uri, cert);
 		stack[i - 1] = NULL;
 	}
@@ -269,7 +270,11 @@ parse_load_ta(struct tal *tal)
 		goto out;
 
 	cert->talid = tal->id;
-	auth_insert(file, &auths, cert, NULL, NULL);
+	if (auth_insert(file, &auths, cert, NULL, NULL) == NULL) {
+		warnx("%s: failed to insert cert into auth tree", file);
+		cert_free(cert);
+		goto out;
+	}
 	for (i = 0; i < tal->num_uris; i++) {
 		if (strncasecmp(tal->uri[i], RSYNC_PROTO, RSYNC_PROTO_LEN) != 0)
 			continue;
@@ -346,6 +351,9 @@ rtype_from_der(const char *fn, const unsigned char *der, size_t len)
 
 	/* Does der parse as a CMS ContentInfo? Is it a known signed object? */
 	if ((rtype = cms_rtype_from_der(fn, der, len)) != RTYPE_INVALID)
+		goto out;
+
+	if (len > INT_MAX)
 		goto out;
 
 	/* Does der parse as a certificate? */
@@ -636,6 +644,9 @@ proc_parser_file(char *file, unsigned char *in_buf, size_t len)
 		json_do_finish();
 	else {
 		printf("\n");
+
+		if (verbose)
+			print_visualhash(filehash, sizeof(filehash), type);
 
 		if (aia != NULL && status) {
 			print_signature_path(cert->crldp, aia, a);

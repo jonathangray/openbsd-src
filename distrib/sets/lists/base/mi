@@ -139,6 +139,7 @@
 ./etc/firmware/rge-license
 ./etc/firmware/rge-rtl8125
 ./etc/firmware/rge-rtl8125b
+./etc/firmware/rge-rtl8125bp
 ./etc/firmware/rge-rtl8125d-1
 ./etc/firmware/rge-rtl8125d-2
 ./etc/firmware/rge-rtl8126-1
@@ -777,7 +778,7 @@
 ./usr/lib/libelf.so.3.0
 ./usr/lib/libevent.so.5.0
 ./usr/lib/libexecinfo.so.5.0
-./usr/lib/libexpat.so.17.2
+./usr/lib/libexpat.so.17.3
 ./usr/lib/libfido2.so.9.0
 ./usr/lib/libform.so.7.0
 ./usr/lib/libformw.so.7.0
@@ -805,7 +806,7 @@
 ./usr/lib/libtermlib.so.16.0
 ./usr/lib/libtls.so.33.3
 ./usr/lib/libusbhid.so.7.1
-./usr/lib/libutil.so.23.0
+./usr/lib/libutil.so.24.0
 ./usr/lib/libz.so.7.2
 ./usr/lib/locate
 ./usr/lib/locate/src.db

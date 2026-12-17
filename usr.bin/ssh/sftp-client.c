@@ -1,4 +1,4 @@
-/* $OpenBSD: sftp-client.c,v 1.194 2026/12/01 10:43:50 djm Exp $ */
+/* $OpenBSD: sftp-client.c,v 1.196 2026/12/17 04:14:27 djm Exp $ */
 /*
  * Copyright (c) 2001-2004 Damien Miller <djm@openbsd.org>
  *
@@ -53,6 +53,13 @@
 
 extern volatile sig_atomic_t interrupted;
 extern int showprogress;
+
+/*
+ * Maximum memory to spend on directory entries received from the server.
+ * Counted across all listings held at one time, as recursive transfers and
+ * multi-level globs hold one for each directory level.
+ */
+#define MAX_DIRENT_MEM (256 * 1024 * 1024)
 
 /* Default size of buffer for up/download (fix sftp.1 scp.1 if changed) */
 #define DEFAULT_COPY_BUFLEN	32768
@@ -675,13 +682,23 @@ sftp_close(struct sftp_conn *conn, const u_char *handle, u_int handle_len)
 }
 
 
+/* Memory charged for the directory entries currently held */
+static size_t dirent_mem;
+
+static size_t
+dirent_size(const char *filename, const char *longname)
+{
+	return sizeof(SFTP_DIRENT *) + sizeof(SFTP_DIRENT) +
+	    strlen(filename) + 1 + strlen(longname) + 1;
+}
+
 static int
 sftp_lsreaddir(struct sftp_conn *conn, const char *path, int print_flag,
     SFTP_DIRENT ***dir)
 {
 	struct sshbuf *msg;
 	u_int count, id, i, expected_id, ents = 0;
-	size_t handle_len;
+	size_t handle_len, len;
 	u_char type, *handle;
 	int status = SSH2_FX_FAILURE;
 	int r;
@@ -787,6 +804,15 @@ sftp_lsreaddir(struct sftp_conn *conn, const char *path, int print_flag,
 				error("Server sent suspect path \"%s\" "
 				    "during readdir of \"%s\"", filename, path);
 			} else if (dir) {
+				len = dirent_size(filename, longname);
+				if (len > MAX_DIRENT_MEM - dirent_mem) {
+					error("Too many directory entries "
+					    "reading \"%s\"", path);
+					free(filename);
+					free(longname);
+					goto out;
+				}
+				dirent_mem += len;
 				*dir = xreallocarray(*dir, ents + 2, sizeof(**dir));
 				(*dir)[ents] = xcalloc(1, sizeof(***dir));
 				(*dir)[ents]->filename = xstrdup(filename);
@@ -832,6 +858,7 @@ void sftp_free_dirents(SFTP_DIRENT **s)
 	if (s == NULL)
 		return;
 	for (i = 0; s[i]; i++) {
+		dirent_mem -= dirent_size(s[i]->filename, s[i]->longname);
 		free(s[i]->filename);
 		free(s[i]->longname);
 		free(s[i]);
@@ -1921,10 +1948,10 @@ download_dir_internal(struct sftp_conn *conn, const char *src, const char *dst,
     int depth, Attrib *dirattrib, int preserve_flag, int print_flag,
     int resume_flag, int fsync_flag, int follow_link_flag, int inplace_flag)
 {
-	int i, ret = 0;
+	int i, ret = 0, created = 0;
 	SFTP_DIRENT **dir_entries;
 	char *filename, *new_src = NULL, *new_dst = NULL;
-	mode_t mode = 0777, tmpmode = mode;
+	mode_t mask, mode = 0777, tmpmode = mode;
 	Attrib *a, ldirattrib, lsym;
 
 	if (depth >= MAX_DIR_DEPTH) {
@@ -1950,13 +1977,21 @@ download_dir_internal(struct sftp_conn *conn, const char *src, const char *dst,
 
 	if (dirattrib->flags & SSH2_FILEXFER_ATTR_PERMISSIONS) {
 		mode = dirattrib->perm & 01777;
+		if (!preserve_flag) {
+			/* Apply the umask, as the chmod(2) below would not */
+			mask = umask(0);
+			(void)umask(mask);
+			mode &= ~mask;
+		}
 		tmpmode = mode | (S_IWUSR|S_IXUSR);
 	} else {
 		debug("download remote \"%s\": server "
 		    "did not send permissions", dst);
 	}
 
-	if (mkdir(dst, tmpmode) == -1 && errno != EEXIST) {
+	if (mkdir(dst, tmpmode) == 0)
+		created = 1;
+	else if (errno != EEXIST) {
 		error("mkdir %s: %s", dst, strerror(errno));
 		return -1;
 	}
@@ -2028,7 +2063,9 @@ download_dir_internal(struct sftp_conn *conn, const char *src, const char *dst,
 			    "\"%s\"", dst);
 	}
 
-	if (mode != tmpmode && chmod(dst, mode) == -1)
+	/* Don't clobber the mode of an existing directory unless asked to */
+	if ((created || preserve_flag) && mode != tmpmode &&
+	    chmod(dst, mode) == -1)
 		error("local chmod directory \"%s\": %s", dst,
 		    strerror(errno));
 

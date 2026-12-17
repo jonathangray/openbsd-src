@@ -1,4 +1,4 @@
-.\" $OpenBSD: tmux.1,v 1.1212 2026/12/04 13:51:23 nicm Exp $
+.\" $OpenBSD: tmux.1,v 1.1225 2026/12/16 09:36:39 nicm Exp $
 .\"
 .\" Copyright (c) 2007 Nicholas Marriott <nicholas.marriott@gmail.com>
 .\"
@@ -14,7 +14,7 @@
 .\" IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING
 .\" OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 .\"
-.Dd $Mdocdate: December 4 2026 $
+.Dd $Mdocdate: December 16 2026 $
 .Dt TMUX 1
 .Os
 .Sh NAME
@@ -487,18 +487,13 @@ This means that arguments can be parsed twice or more - once when the parent
 command (such as
 .Ic if\-shell )
 is parsed and again when it parses and executes its command.
-Commands like
-.Ic if\-shell ,
-.Ic run\-shell
-and
-.Ic display\-panes
-stop execution of subsequent commands on the queue until something happens -
+Some commands block the queue while waiting for input, such as
+.Ic confirm\-before
+when it prompts for confirmation.
+By default,
 .Ic if\-shell
-and
-.Ic run\-shell
-until a shell command finishes and
-.Ic display\-panes
-until a key is pressed.
+waits for the shell command to finish, then runs the selected branch before
+any later commands in the same sequence.
 For example, the following commands:
 .Bd -literal -offset indent
 new\-session; new\-window
@@ -516,6 +511,22 @@ the shell command
 and
 .Ic kill\-session
 in that order.
+.Pp
+After
+.Ic display\-popup ,
+.Ic split\-window Fl W ,
+.Ic if\-shell
+or
+.Ic run\-shell ,
+later commands in the same sequence wait for the pane or job to finish.
+An attached client can run other key bindings during the wait unless it is in
+control mode.
+With
+.Fl b ,
+.Ic if\-shell
+and
+.Ic run\-shell
+run in the background, so later commands can run immediately.
 .Pp
 The
 .Sx COMMANDS
@@ -3124,6 +3135,8 @@ The following keys may be used in tree mode:
 .It Li "M\-\-" Ta "Collapse all items"
 .It Li "x" Ta "Kill selected item"
 .It Li "X" Ta "Kill tagged items"
+.It Li "s" Ta "Create a new session"
+.It Li "w" Ta "Create a new window"
 .It Li "R" Ta "Rename the selected session, window or pane title"
 .It Li "<" Ta "Scroll list of previews left"
 .It Li ">" Ta "Scroll list of previews right"
@@ -3425,10 +3438,14 @@ The
 command works only if at least one client is attached.
 .Tg joinp
 .It Xo Ic join\-pane
-.Op Fl bdfhv
+.Op Fl AbdfhvW
 .Op Fl l Ar size
 .Op Fl s Ar src\-pane
 .Op Fl t Ar dst\-pane
+.Op Fl x Ar width
+.Op Fl y Ar height
+.Op Fl X Ar x\-position
+.Op Fl Y Ar y\-position
 .Xc
 .D1 Pq alias: Ic joinp
 Like
@@ -3454,7 +3471,26 @@ is omitted and a marked pane is present (see
 .Fl m ) ,
 the marked pane is used rather than the current pane.
 .Pp
-If
+With
+.Fl W ,
+.Ar src\-pane
+is moved into the target window as a floating pane.
+.Fl A
+keeps the pane on top as described for
+.Ic new\-pane .
+.Fl x
+and
+.Fl y
+set its size, and
+.Fl X
+and
+.Fl Y
+set its position, as for
+.Ic new\-pane .
+.Pp
+Without
+.Fl W ,
+if
 .Ar src\-pane
 is floating and
 .Ar dst\-pane
@@ -3632,7 +3668,7 @@ or
 reverses the sort order.
 .Tg movep
 .It Xo Ic move\-pane
-.Op Fl bdfhMv
+.Op Fl AbdfhMvW
 .Op Fl D Op Ar lines
 .Op Fl l Ar size
 .Op Fl L Op Ar columns
@@ -3641,14 +3677,18 @@ reverses the sort order.
 .Op Fl s Ar src\-pane
 .Op Fl t Ar dst\-pane
 .Op Fl U Op Ar lines
+.Op Fl x Ar width
+.Op Fl y Ar height
 .Op Fl X Ar x\-position
 .Op Fl Y Ar y\-position
 .Op Fl z Ar z\-index
 .Xc
 .D1 Pq alias: Ic movep
-Does the same as
-.Ic join\-pane ,
-except if given
+Works like
+.Ic join\-pane .
+When
+.Fl W
+is omitted,
 .Fl D ,
 .Fl L ,
 .Fl P ,
@@ -3658,7 +3698,7 @@ except if given
 .Fl Y
 or
 .Fl z
-in which case move the target floating pane.
+moves the target floating pane.
 .Fl D ,
 .Fl L ,
 .Fl R
@@ -3874,7 +3914,8 @@ sets the pane border lines for floating panes; see
 may be used when bound to a mouse drag key; the new floating pane is resized to
 follow the mouse drag.
 .Fl A
-creates a floating pane which remains visible above a zoomed pane.
+keeps the pane above ordinary floating and zoomed panes.
+Modal panes stay above it.
 .Fl O
 creates a modal pane.
 A modal pane is always the active pane and prevents interaction with any other
@@ -4943,6 +4984,18 @@ marked with an asterisk.
 .Pp
 Available server options are:
 .Bl -tag -width Ds
+.It Ic ambiguous\-width Ar number
+If set to 1,
+.Nm
+uses the normal width of each character.
+If set to 2, single-column characters with ambiguous East Asian width
+(Unicode Standard Annex #11) occupy two columns, and
+.Nm
+uses the alternate character set (ACS) or ASCII for line drawing and other
+special characters.
+If a character appears in
+.Ic codepoint\-widths ,
+that width is preferred.
 .It Ic backspace Ar key
 Set the key sent by
 .Nm
@@ -5363,6 +5416,19 @@ for all terminal types matching
 The terminal entry value is passed through
 .Xr strunvis 3
 before interpretation.
+.It Xo Ic unicode\-cluster\-width
+.Op Cm 1 | 2 | separate
+.Xc
+Set the width of Unicode clusters such as Indic conjuncts or consonants with a
+vowel sign.
+With
+.Cm 1
+or
+.Cm 2 ,
+the characters in a cluster share a cell of that width.
+With
+.Cm separate ,
+each character keeps its own width.
 .It Ic user\-keys[] Ar key
 Set list of user-defined key escape sequences.
 Each item is associated with a key named
@@ -5675,6 +5741,18 @@ waits after
 .Ic prefix
 is input before dismissing it.
 Can be set to zero to disable any timeout.
+.It Ic prompt\-completion\-format Ar format
+Set the format for each match shown inline in the command prompt.
+.Ql #{completion_prefix}
+is the text common to all matches and
+.Ql #{completion_suffix}
+is the remainder of the individual match.
+.Ql #{is_selected}
+is 1 for the selected match and 0 for all others.
+For example, to show only the suffix of each match:
+.Bd -literal -offset indent
+set -g prompt-completion-format '#{q/e:completion_suffix}'
+.Ed
 .It Ic prompt\-cursor\-colour Ar colour
 Set the colour of the cursor in the command prompt.
 .It Ic prompt\-command\-cursor\-colour Ar colour
@@ -6810,6 +6888,8 @@ Run when a client switches to a light theme.
 Run when a client switches to a dark theme.
 .It command\-error
 Run when a command fails.
+.It key\-table\-changed
+Run when a client's key table is changed.
 .It marked\-pane\-changed
 Run when the marked pane is set or cleared.
 .It pane\-activity
@@ -6836,6 +6916,10 @@ option is on.
 Run when the focus exits a pane, if the
 .Ic focus\-events
 option is on.
+.It pane\-invisible
+Run when a pane is no longer visible on any attached client (control mode
+clients are not counted).
+This hook is not run when a pane is destroyed.
 .It pane\-mode\-changed
 Run when a pane changes mode.
 .It pane\-mode\-entered
@@ -6858,6 +6942,9 @@ escape sequence.
 Run when an OSC 133 shell prompt starts in a pane.
 .It pane\-title\-changed
 Run when a pane title is changed.
+.It pane\-visible
+Run when a pane becomes visible on an attached client (control mode clients
+are not counted).
 .It session\-closed
 Run when a session is closed.
 .It session\-created
@@ -7648,6 +7735,8 @@ The following variables are available, where appropriate:
 .It Li "command_list_name" Ta "" Ta "Command name if listing commands"
 .It Li "command_list_name_width" Ta "" Ta "Maximum command name width in list"
 .It Li "command_list_usage" Ta "" Ta "Command usage if listing commands"
+.It Li "completion_prefix" Ta "" Ta "Common prefix of prompt completions"
+.It Li "completion_suffix" Ta "" Ta "Rest of the prompt completion"
 .It Li "config_files" Ta "" Ta "List of configuration files loaded"
 .It Li "cursor_blinking" Ta "" Ta "1 if the cursor is blinking"
 .It Li "copy_cursor_hyperlink" Ta "" Ta "Hyperlink under cursor in copy mode"
@@ -7691,6 +7780,7 @@ The following variables are available, where appropriate:
 .It Li "host_short" Ta "#h" Ta "Hostname of local host (no domain name)"
 .It Li "image_support" Ta "" Ta "1 if server has support for images"
 .It Li "insert_flag" Ta "" Ta "Pane insert flag"
+.It Li "is_selected" Ta "" Ta "1 if item is selected"
 .It Li "key_string" Ta "" Ta "String representation of the key binding"
 .It Li "key_repeat" Ta "" Ta "1 if key binding is repeatable"
 .It Li "key_note" Ta "" Ta "Note of the key binding"
@@ -7781,6 +7871,7 @@ The following variables are available, where appropriate:
 .It Li "pane_private_modes" Ta "" Ta "List of enabled DECSET private modes"
 .It Li "pane_pb_state" Ta "" Ta "Pane progress bar state, one of hidden, normal, error, indeterminate, paused (can be set by application)"
 .It Li "pane_pb_progress" Ta "" Ta "Pane progress bar progress percentage (can be set by application)"
+.It Li "pane_program_kind" Ta "" Ta "Application-supplied reason for the OSC 7501 blocked state (up to 32 bytes of input)"
 .It Li "pane_program_message" Ta "" Ta "OSC 7501 program message"
 .It Li "pane_program_name" Ta "" Ta "OSC 7501 program name"
 .It Li "pane_program_state" Ta "" Ta "OSC 7501 program state: idle, working, done, blocked or error"
@@ -7797,6 +7888,7 @@ The following variables are available, where appropriate:
 .It Li "pane_unseen_changes" Ta "" Ta "1 if there were changes in pane while in mode"
 .It Li "pane_unzoomed_height" Ta "" Ta "Height of pane when not zoomed"
 .It Li "pane_unzoomed_width" Ta "" Ta "Width of pane when not zoomed"
+.It Li "pane_visible" Ta "" Ta "1 if pane is visible on a client"
 .It Li "pane_width" Ta "" Ta "Width of pane"
 .It Li "pane_x" Ta "" Ta "X position of pane"
 .It Li "pane_y" Ta "" Ta "Y position of pane"
@@ -8846,10 +8938,17 @@ command works only if at least one client is attached.
 .Tg clearhist
 .It Xo Ic clear\-history
 .Op Fl H
+.Op Fl l Op Ar lines
 .Op Fl t Ar target\-pane
 .Xc
 .D1 Pq alias: Ic clearhist
 Remove and free the history for the specified pane.
+.Fl l
+also clears the screen, keeping the last
+.Ar lines
+lines ending at the cursor and moving them to the top.
+If the count is omitted, only the cursor line is kept.
+Zero clears the entire screen.
 .Fl H
 also removes all hyperlinks.
 .Tg deleteb
@@ -9035,6 +9134,7 @@ option.
 .Op Fl bCE
 .Op Fl c Ar start\-directory
 .Op Fl d Ar delay
+.Op Fl n Ar name
 .Op Fl t Ar target\-pane
 .Op Ar shell\-command Op Ar argument ...
 .Xc
@@ -9067,16 +9167,31 @@ run-shell 'myscript.sh #{1} #{2}' foo bar
 With
 .Fl b ,
 the command is run in the background.
-.Fl d
-waits for
-.Ar delay
-seconds before starting the command.
 .Fl E
 redirects the command's stderr to stdout instead of ignoring it.
 If
 .Fl c
 is given, the current working directory is set to
 .Ar start\-directory .
+.Pp
+.Fl d
+starts a timer that expires after
+.Ar delay
+seconds.
+If a command is given, it runs when the timer expires.
+.Fl n
+names the timer.
+The name is global and may include formats such as
+.Ql #{pane_id}
+or
+.Ql #{session_id} .
+Adding a timer with the same name replaces the pending timer.
+Giving the name without
+.Fl d
+or
+.Ar shell\-command
+cancels any pending timer with that name.
+.Pp
 If
 .Fl C
 is not given, any output to stdout is displayed in view mode (in the pane

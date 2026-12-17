@@ -1,4 +1,4 @@
-/* $OpenBSD: options.c,v 1.99 2026/12/04 10:38:07 nicm Exp $ */
+/* $OpenBSD: options.c,v 1.102 2026/12/11 15:21:45 nicm Exp $ */
 
 /*
  * Copyright (c) 2008 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -441,6 +441,19 @@ void
 options_set_monitor_data(struct options_entry *o, void *data)
 {
 	o->monitor_data = data;
+}
+
+void
+options_free_monitors(struct options *oo)
+{
+	struct options_entry	*o;
+
+	RB_FOREACH(o, options_tree, &oo->tree) {
+		if (o->monitor_data != NULL) {
+			hooks_monitor_free(o->monitor_data);
+			o->monitor_data = NULL;
+		}
+	}
 }
 
 void
@@ -1502,8 +1515,13 @@ options_push_changes(struct options *oo, const char *name)
 		RB_FOREACH(w, windows, &windows)
 			options_fit_window(w);
 	}
-	if (strcmp(name, "codepoint-widths") == 0)
+	if (strcmp(name, "codepoint-widths") == 0 ||
+	    strcmp(name, "ambiguous-width") == 0 ||
+	    strcmp(name, "unicode-cluster-width") == 0) {
 		utf8_update_width_cache();
+		RB_FOREACH(w, windows, &windows)
+			window_set_fill_cells(w);
+	}
 	if (strcmp(name, "input-buffer-size") == 0)
 		input_set_buffer_size(options_get_number(global_options, name));
 	if (strcmp(name, "history-limit") == 0) {

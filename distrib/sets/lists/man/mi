@@ -1671,6 +1671,7 @@
 ./usr/share/man/man4/hppa/mongoose.4
 ./usr/share/man/man4/hppa/pdc.4
 ./usr/share/man/man4/hppa/phantomas.4
+./usr/share/man/man4/hppa/pinnacle.4
 ./usr/share/man/man4/hppa/power.4
 ./usr/share/man/man4/hppa/runway.4
 ./usr/share/man/man4/hppa/ssio.4
@@ -2436,6 +2437,7 @@
 ./usr/share/man/man5/elf.5
 ./usr/share/man/man5/ethers.5
 ./usr/share/man/man5/exports.5
+./usr/share/man/man5/fbtab.5
 ./usr/share/man/man5/files.conf.5
 ./usr/share/man/man5/forward.5
 ./usr/share/man/man5/fs.5

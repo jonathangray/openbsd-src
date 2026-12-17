@@ -1,4 +1,4 @@
-/*	$OpenBSD: ds3231.c,v 1.3 2022/10/15 18:22:53 kettenis Exp $	*/
+/*	$OpenBSD: ds3231.c,v 1.5 2026/12/16 22:44:45 kettenis Exp $	*/
 /*
  * Copyright (c) 2020 Mark Kettenis <kettenis@openbsd.org>
  *
@@ -34,7 +34,7 @@
 #define DS3231_MO		0x05
 #define  DS3231_MO_MASK		0x3f
 #define DS3231_YR		0x06
-#define DS3231_SR		0x07
+#define DS3231_SR		0x0f
 #define  DS3231_SR_OSF		(1 << 7)
 
 #define DS3231_NRTC_REGS	7
@@ -70,7 +70,8 @@ dsxrtc_match(struct device *parent, void *match, void *aux)
 {
 	struct i2c_attach_args *ia = aux;
 
-	if (strcmp(ia->ia_name, "maxim,ds3231") == 0 ||
+	if (strcmp(ia->ia_name, "dallas,ds1337") == 0 ||
+	    strcmp(ia->ia_name, "maxim,ds3231") == 0 ||
 	    strcmp(ia->ia_name, "maxim,ds3232") == 0)
 		return 1;
 

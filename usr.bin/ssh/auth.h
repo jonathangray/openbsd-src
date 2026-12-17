@@ -1,4 +1,4 @@
-/* $OpenBSD: auth.h,v 1.111 2026/09/16 00:16:52 djm Exp $ */
+/* $OpenBSD: auth.h,v 1.114 2026/12/17 03:20:40 djm Exp $ */
 
 /*
  * Copyright (c) 2000 Markus Friedl.  All rights reserved.
@@ -42,6 +42,9 @@ struct sshbuf;
 struct sshkey;
 struct sshkey_cert;
 struct sshauthopt;
+
+/* Maximum username length accepted */
+#define SSHD_AUTH_MAX_USERNAME		65536
 
 typedef struct Authctxt Authctxt;
 typedef struct Authmethod Authmethod;
@@ -151,6 +154,9 @@ void	 auth2_update_session_info(Authctxt *, const char *, const char *);
 int	auth_krb5_password(Authctxt *authctxt, const char *password);
 void	krb5_cleanup_proc(Authctxt *authctxt);
 #endif /* KRB5 */
+#ifdef GSSAPI
+void	auth2_gssapi_stop(struct ssh *);
+#endif
 
 void	do_authentication2(struct ssh *);
 
@@ -192,7 +198,8 @@ struct sshkey	*get_hostkey_public_by_type(int, int, struct ssh *);
 struct sshkey	*get_hostkey_private_by_type(int, int, struct ssh *);
 int	 get_hostkey_index(struct sshkey *, int, struct ssh *);
 int	 sshd_hostkey_sign(struct ssh *, struct sshkey *, struct sshkey *,
-    u_char **, size_t *, const u_char *, size_t, const char *);
+    u_char **, size_t *, const u_char *, size_t, const char *,
+    const struct sshbuf *);
 
 /* Key / cert options linkage to auth layer */
 int	 auth_activate_options(struct ssh *, struct sshauthopt *);

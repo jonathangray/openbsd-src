@@ -1,4 +1,4 @@
-/*	$OpenBSD: uvm_swap.c,v 1.186 2026/11/12 21:58:37 kirill Exp $	*/
+/*	$OpenBSD: uvm_swap.c,v 1.189 2026/12/14 19:20:32 mvs Exp $	*/
 /*	$NetBSD: uvm_swap.c,v 1.40 2000/11/17 11:39:39 mrg Exp $	*/
 
 /*
@@ -291,25 +291,6 @@ uvm_swap_init(void)
 
 #ifdef UVM_SWAP_ENCRYPT
 void
-uvm_swap_initcrypt_all(void)
-{
-	struct swapdev *sdp;
-	struct swappri *spp;
-	int npages;
-
-
-	LIST_FOREACH(spp, &swap_priority, spi_swappri) {
-		TAILQ_FOREACH(sdp, &spp->spi_swapdev, swd_next) {
-			if (sdp->swd_decrypt == NULL) {
-				npages = dbtob((uint64_t)sdp->swd_nblks) >>
-				    PAGE_SHIFT;
-				uvm_swap_initcrypt(sdp, npages);
-			}
-		}
-	}
-}
-
-void
 uvm_swap_initcrypt(struct swapdev *sdp, int npages)
 {
 	/*
@@ -582,11 +563,6 @@ sys_swapctl(struct proc *p, void *v, register_t *retval)
 		return error;
 
 	/*
-	 * ensure serialized syscall access by grabbing the swap_syscall_lock
-	 */
-	rw_enter_write(&swap_syscall_lock);
-
-	/*
 	 * we handle the non-priv NSWAP and STATS request first.
 	 *
 	 * SWAP_NSWAP: return number of config'd swap devices
@@ -594,9 +570,13 @@ sys_swapctl(struct proc *p, void *v, register_t *retval)
 	 */
 	if (SCARG(uap, cmd) == SWAP_NSWAP) {
 		*retval = atomic_load_sint(&uvmexp.nswapdev);
-		error = 0;
-		goto out;
+		return 0;
 	}
+
+	/*
+	 * ensure serialized syscall access by grabbing the swap_syscall_lock
+	 */
+	rw_enter_write(&swap_syscall_lock);
 
 	/*
 	 * SWAP_STATS: get stats on current # of configured swap devs
@@ -943,8 +923,8 @@ swap_on(struct proc *p, struct swapdev *sdp)
 	vref(vp);
 
 #ifdef UVM_SWAP_ENCRYPT
-	if (uvm_doswapencrypt)
-		uvm_swap_initcrypt(sdp, npages);
+	/* the decrypt bitmap is used once a page has been encrypted */
+	uvm_swap_initcrypt(sdp, npages);
 #endif
 	/* now add the new swapdev to the drum and enable. */
 	swapdrum_add(sdp, npages);
@@ -1660,7 +1640,7 @@ uvm_swap_io(struct vm_page **pps, int startslot, int npages, int flags)
 		 * all pages of a process that had at least one page swap
 		 * encrypted.
 		 */
-		if (uvm_doswapencrypt)
+		if (atomic_load_int(&uvm_doswapencrypt))
 			encrypt = 1;
 	}
 

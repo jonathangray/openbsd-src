@@ -1,4 +1,4 @@
-/* $OpenBSD: smmu_fdt.c,v 1.13 2026/01/24 16:07:09 kettenis Exp $ */
+/* $OpenBSD: smmu_fdt.c,v 1.15 2026/12/13 20:10:51 kettenis Exp $ */
 /*
  * Copyright (c) 2021 Patrick Wildt <patrick@blueri.se>
  *
@@ -127,10 +127,12 @@ smmu_v2_fdt_attach(struct smmu_fdt_softc *fsc, int node)
 	    OF_is_compatible(node, "qcom,sc8280xp-smmu-500") ||
 	    OF_is_compatible(node, "qcom,x1e80100-smmu-500"))
 		sc->sc_is_qcom = 1;
+	if (OF_is_compatible(node, "qcom,glymur-smmu-500"))
+		sc->sc_is_qcom_x2 = 1;
 	if (OF_getproplen(node, "dma-coherent") == 0)
 		sc->sc_coherent = 1;
 
-	if (sc->sc_is_qcom) {
+	if (sc->sc_is_qcom || sc->sc_is_qcom_x2) {
 		printf(": disabled\n");
 		return ENXIO;
 	}
@@ -230,5 +232,5 @@ smmu_fdt_reserve(void *cookie, uint32_t *cells, bus_addr_t addr,
 	struct smmu_fdt_softc *fsc = (struct smmu_fdt_softc *)cookie;
 	struct smmu_softc *sc = &fsc->sc_smmu;
 
-	return smmu_reserve_region(sc, cells[0], addr, size);
+	return smmu_reserve_region(sc, cells[0], addr, size, PROT_NONE, 0);
 }
