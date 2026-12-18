@@ -831,9 +831,7 @@ int xe_device_probe(struct xe_device *xe)
 	int err;
 	u8 id;
 
-	err = xe_pat_init_early(xe);
-	if (err)
-		return err;
+	xe_pat_init_early(xe);
 
 	err = xe_sriov_init(xe);
 	if (err)
