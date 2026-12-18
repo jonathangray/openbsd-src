@@ -33,8 +33,8 @@
 .\" (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
 .\" THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 .\"
-.\" $OpenBSD: sshd_config.5,v 1.420 2026/12/16 13:07:23 danj Exp $
-.Dd $Mdocdate: December 16 2026 $
+.\" $OpenBSD: sshd_config.5,v 1.422 2026/12/18 02:48:31 djm Exp $
+.Dd $Mdocdate: December 18 2026 $
 .Dt SSHD_CONFIG 5
 .Os
 .Sh NAME
@@ -426,8 +426,7 @@ sk-ecdsa-sha2-nistp256@openssh.com,
 webauthn-sk-ecdsa-sha2-nistp384@openssh.com,
 webauthn-sk-ecdsa-sha2-nistp256@openssh.com,
 rsa-sha2-512,rsa-sha2-256,
-ssh-mldsa44-ed25519,
-ssh-mldsa87-p384
+ssh-mldsa44-ed25519,ssh-mldsa87-p384
 .Ed
 .Pp
 If the specified list begins with a
@@ -1157,8 +1156,9 @@ The default is:
 .Bd -literal -offset indent
 mlkem768x25519-sha256,
 sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,
+ecdh-sha2-nistp384,ecdh-sha2-nistp521,
 curve25519-sha256,curve25519-sha256@libssh.org,
-ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521
+ecdh-sha2-nistp256
 .Ed
 .Pp
 The list of supported key exchange algorithms may also be obtained using
@@ -2164,6 +2164,11 @@ and
 .Cm Match
 .Cm Host
 directives.
+.Pp
+Resolved host names are never compared against patterns that can only
+match addresses, i.e. those containing a colon or slash, or consisting
+solely of digits, dots and wildcards with at least one digit and one
+dot (such as 192.0.2.*).
 .It Cm VersionAddendum
 Optionally specifies additional text to append to the SSH protocol banner
 sent by the server upon connection.

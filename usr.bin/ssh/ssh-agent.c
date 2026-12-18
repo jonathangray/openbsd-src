@@ -1,4 +1,4 @@
-/* $OpenBSD: ssh-agent.c,v 1.345 2026/12/12 10:57:44 djm Exp $ */
+/* $OpenBSD: ssh-agent.c,v 1.348 2026/12/18 01:57:01 djm Exp $ */
 /*
  * Author: Tatu Ylonen <ylo@cs.hut.fi>
  * Copyright (c) 1995 Tatu Ylonen <ylo@cs.hut.fi>, Espoo, Finland
@@ -1433,22 +1433,24 @@ process_add_identity(SocketEntry *e)
 	}
 	dump_dest_constraints(__func__, dest_constraints, ndest_constraints);
 
+	if (sshkey_is_sk(k)) {
+		/* useless without a provider */
+		if (sk_provider == NULL) {
+			error("Cannot add %s key without provider",
+			    sshkey_type(k));
+			goto out;
+		}
+		if (socket_is_remote(e) && !remote_add_fido) {
+			verbose("failed add of SK provider \"%.100s\": "
+			    "remote addition of authenticator-hosted keys "
+			    "is disabled", sk_provider);
+			goto out;
+		}
+	}
 	if (sk_provider != NULL) {
 		if (!sshkey_is_sk(k)) {
 			error("Cannot add provider: %s is not an "
 			    "authenticator-hosted key", sshkey_type(k));
-			goto out;
-		}
-		/*
-		 * Refuse remote addition of all SK keys, including those
-		 * using the internal provider: every field of the key is
-		 * passed to the local authenticator as-is, so a remote
-		 * client could otherwise probe it without user interaction.
-		 */
-		if (socket_is_remote(e) && !remote_add_fido) {
-			verbose("failed add of SK provider \"%.100s\": "
-			    "remote addition of providers is disabled",
-			    sk_provider);
 			goto out;
 		}
 		if (strcasecmp(sk_provider, "internal") == 0) {
@@ -1497,6 +1499,8 @@ process_add_identity(SocketEntry *e)
 		/* key state might have been updated */
 		sshkey_free(id->key);
 		free(id->comment);
+		free(id->provider);
+		id->provider = NULL;
 		free(id->sk_provider);
 		free_dest_constraints(id->dest_constraints,
 		    id->ndest_constraints);
@@ -1609,33 +1613,41 @@ no_identities(SocketEntry *e)
 }
 
 #ifdef ENABLE_PKCS11
-/* Add an identity to idlist; takes ownership of 'key' and 'comment' */
+/* Add or update an identity in idlist; takes ownership of 'key' and 'comment' */
 static int
-add_p11_identity(struct sshkey *key, char *comment, const char *provider,
-    time_t death, u_int confirm, struct dest_constraint *dest_constraints,
-    size_t ndest_constraints)
+add_p11_identity(SocketEntry *e, struct sshkey *key, char *comment,
+    const char *provider, time_t death, u_int confirm,
+    struct dest_constraint *dest_constraints, size_t ndest_constraints)
 {
 	Identity *id;
 
-	if (lookup_identity(key) != NULL) {
-		sshkey_free(key);
-		free(comment);
-		return -1;
+	if ((id = lookup_identity(key)) != NULL) {
+		/* identity not visible, do not update */
+		if (identity_permitted(id, e, NULL, NULL, NULL) != 0)
+			goto fail; /* error already logged */
 	}
 	if (check_dest_constraint_space(dest_constraints, ndest_constraints,
-	    NULL) != 0) {
+	    id) != 0) {
 		error_f("too many destination constraint hostkeys loaded");
-		sshkey_free(key);
-		free(comment);
-		return -1;
+		goto fail;
 	}
-	if (idtab->nentries >= AGENT_MAX_IDENTITIES) {
-		error_f("too many identities");
-		sshkey_free(key);
-		free(comment);
-		return -1;
+	if (id == NULL) {
+		if (idtab->nentries >= AGENT_MAX_IDENTITIES) {
+			error_f("too many identities");
+			goto fail;
+		}
+		id = xcalloc(1, sizeof(Identity));
+		TAILQ_INSERT_TAIL(&idtab->idlist, id, next);
+		idtab->nentries++;
+	} else {
+		sshkey_free(id->key);
+		free(id->comment);
+		free(id->provider);
+		free(id->sk_provider);
+		id->sk_provider = NULL;
+		free_dest_constraints(id->dest_constraints,
+		    id->ndest_constraints);
 	}
-	id = xcalloc(1, sizeof(Identity));
 	id->key = key;
 	id->comment = comment;
 	id->provider = xstrdup(provider);
@@ -1644,9 +1656,11 @@ add_p11_identity(struct sshkey *key, char *comment, const char *provider,
 	id->dest_constraints = dup_dest_constraints(dest_constraints,
 	    ndest_constraints);
 	id->ndest_constraints = ndest_constraints;
-	TAILQ_INSERT_TAIL(&idtab->idlist, id, next);
-	idtab->nentries++;
 	return 0;
+ fail:
+	sshkey_free(key);
+	free(comment);
+	return -1;
 }
 
 static void
@@ -1654,7 +1668,7 @@ process_add_smartcard_key(SocketEntry *e)
 {
 	char *provider = NULL, *pin = NULL, canonical_provider[PATH_MAX];
 	char **comments = NULL;
-	int r, i, count = 0, success = 0, confirm = 0;
+	int r, i, count = 0, success = 0, failed = 0, confirm = 0;
 	u_int seconds = 0;
 	time_t death = 0;
 	struct sshkey **keys = NULL, *k;
@@ -1708,20 +1722,23 @@ process_add_smartcard_key(SocketEntry *e)
 				continue;
 			if (pkcs11_make_cert(keys[i], certs[j], &k) != 0)
 				continue;
-			if (add_p11_identity(k, xstrdup(comments[i]),
+			if (add_p11_identity(e, k, xstrdup(comments[i]),
 			    canonical_provider, death, confirm,
 			    dest_constraints, ndest_constraints) == 0)
 				success = 1;
+			else
+				failed = 1;
 		}
-		if (!cert_only && lookup_identity(keys[i]) == NULL) {
-			if (add_p11_identity(keys[i], comments[i],
+		if (!cert_only) {
+			if (add_p11_identity(e, keys[i], comments[i],
 			    canonical_provider, death, confirm,
 			    dest_constraints, ndest_constraints) == 0)
 				success = 1;
+			else
+				failed = 1;
 			keys[i] = NULL;		/* transferred */
 			comments[i] = NULL;	/* transferred */
 		}
-		/* XXX update constraints for existing keys */
 		sshkey_free(keys[i]);
 		free(comments[i]);
 	}
@@ -1734,7 +1751,7 @@ send:
 	for (j = 0; j < ncerts; j++)
 		sshkey_free(certs[j]);
 	free(certs);
-	send_status(e, success);
+	send_status(e, success && !failed);
 }
 
 static void
@@ -2130,6 +2147,27 @@ handle_socket_read(u_int socknum)
 	return 0;
 }
 
+/*
+ * Process buffered requests from a client, stopping once a max size reply's
+ * worth of output is queued for it. Processing resumes from
+ * handle_conn_write() once the client has read some of its replies, so a
+ * client that does not read them cannot make us queue more than one reply
+ * beyond that.
+ */
+static int
+process_pending(u_int socknum)
+{
+	int r;
+
+	while (sshbuf_len(sockets[socknum].output) < AGENT_MAX_LEN) {
+		if ((r = process_message(socknum)) == -1)
+			return -1;
+		else if (r == 0)
+			break;
+	}
+	return 0;
+}
+
 static int
 handle_conn_read(u_int socknum)
 {
@@ -2149,13 +2187,7 @@ handle_conn_read(u_int socknum)
 	if ((r = sshbuf_put(sockets[socknum].input, buf, len)) != 0)
 		fatal_fr(r, "compose");
 	explicit_bzero(buf, sizeof(buf));
-	for (;;) {
-		if ((r = process_message(socknum)) == -1)
-			return -1;
-		else if (r == 0)
-			break;
-	}
-	return 0;
+	return process_pending(socknum);
 }
 
 static int
@@ -2179,7 +2211,8 @@ handle_conn_write(u_int socknum)
 	}
 	if ((r = sshbuf_consume(sockets[socknum].output, len)) != 0)
 		fatal_fr(r, "consume");
-	return 0;
+	/* Client is reading replies; serve requests queued while it wasn't */
+	return process_pending(socknum);
 }
 
 static void
@@ -2283,17 +2316,19 @@ prepare_poll(struct pollfd **pfdp, size_t *npfdp, struct timespec *timeoutp, u_i
 		case AUTH_CONNECTION:
 			pfd[j].fd = sockets[i].fd;
 			pfd[j].revents = 0;
+			pfd[j].events = 0;
 			/*
 			 * Only prepare to read if we can handle a full-size
-			 * input read buffer and enqueue a max size reply..
+			 * input read buffer and the client has been reading
+			 * its replies (see process_pending()).
 			 */
-			if ((r = sshbuf_check_reserve(sockets[i].input,
-			    AGENT_RBUF_LEN)) == 0 &&
-			    (r = sshbuf_check_reserve(sockets[i].output,
-			    AGENT_MAX_LEN)) == 0)
-				pfd[j].events = POLLIN;
-			else if (r != SSH_ERR_NO_BUFFER_SPACE)
-				fatal_fr(r, "reserve");
+			if (sshbuf_len(sockets[i].output) < AGENT_MAX_LEN) {
+				if ((r = sshbuf_check_reserve(sockets[i].input,
+				    AGENT_RBUF_LEN)) == 0)
+					pfd[j].events = POLLIN;
+				else if (r != SSH_ERR_NO_BUFFER_SPACE)
+					fatal_fr(r, "reserve");
+			}
 			if (sshbuf_len(sockets[i].output) > 0)
 				pfd[j].events |= POLLOUT;
 			j++;

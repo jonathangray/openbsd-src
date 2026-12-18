@@ -1,4 +1,4 @@
-/* $OpenBSD: tmux.h,v 1.1542 2026/12/15 14:44:09 nicm Exp $ */
+/* $OpenBSD: tmux.h,v 1.1544 2026/12/18 08:33:08 nicm Exp $ */
 
 /*
  * Copyright (c) 2007 Nicholas Marriott <nicholas.marriott@gmail.com>
@@ -1003,6 +1003,7 @@ struct grid_line {
 	u_int			 time;
 	struct osc133_data	 osc133_data;
 	u_short			 flags;
+	u_short			 cellalloc;
 };
 
 /* Entire grid of cells. */
@@ -4053,6 +4054,7 @@ int		 window_pane_get_pane_status(struct window_pane *);
 struct style_range *window_pane_status_get_range(struct window_pane *, u_int,
 		     u_int);
 int		 window_pane_is_floating(struct window_pane *);
+int		 window_pane_is_floating_and_unzoomed(struct window_pane *);
 int		 window_pane_is_floating_with_hidden(struct window_pane *);
 void		 window_redraw_floating_pane(struct window_pane *, int, int,
 		     int, int);
